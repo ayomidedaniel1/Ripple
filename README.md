@@ -4,7 +4,7 @@
 
 Ripple is an interactive spreadsheet debugger and scenario explorer built with the open-source **Univer Office SDK**. It helps people answer: **“If I change this cell, what else changes, and why?”**
 
-> **Foundation milestone.** The overview and projects routes share a live connectivity indicator backed by a Spring Boot HTTP endpoint and PostgreSQL. The workbook workflows below describe subsequent milestones.
+> **Persistence milestone.** Open Projects → Open demo, edit the acquisition model and choose Save revision. Saved projects reopen through the Java API and PostgreSQL with formulas and formatting intact. Saves retain immutable history and reject a stale expected revision.
 
 ## The problem
 Complex workbooks show calculated numbers without making the *chain of causality* easy to inspect. When a business assumption changes, users struggle to see which other cells changed, whether a formula is broken, and what would happen if they try another assumption. Traditional formula-auditing tools are useful, but full-workbook impact analysis and clear scenario comparisons are awkward.
@@ -78,7 +78,7 @@ Follow `PROMPTS.md`, one numbered prompt at a time. The prompts cover discovery,
 Use Node 24, pnpm 12.21.0, JDK 21 and PostgreSQL. The Gradle 8.14.3 wrapper is included. Set `JAVA_HOME` to the JDK 21 installation. Commands below run in PowerShell from the repository root. On POSIX use `pnpm` and `sh apps/api/gradlew` in place of the Windows launchers.
 
 1. Copy `.env.example` to `.env` for local overrides. Defaults use PostgreSQL database/user `ripple`, local password `ripple_local`, host port 5433, API port 8080 and frontend origin `http://localhost:5173`.
-2. With Docker Engine and Compose available, start PostgreSQL using `docker compose up -d --wait postgres`. Alternatively point the API at a dedicated local PostgreSQL database using the POSTGRES settings in `.env`. The database user needs permission to create Flyway's history table. This milestone has zero application migrations.
+2. With Docker Engine and Compose available, start PostgreSQL using `docker compose up -d --wait postgres`. Alternatively point the API at a dedicated local PostgreSQL database using the POSTGRES settings in `.env`. Flyway applies V1 to create projects and workbook revisions. Hibernate validates that its mappings match that schema.
 3. Install dependencies and start the API:
 
 ```powershell
@@ -96,9 +96,55 @@ pnpm.cmd build
 .\apps\api\gradlew.bat -p apps/api test bootJar
 ```
 
-With PostgreSQL healthy, curl returns HTTP 200 and `{"status":"UP"}`. Integration tests use a running local database with the same configuration as the app. Stop the development servers with Ctrl+C and the Compose database with `docker compose stop postgres`. The named volume retains its data. For a static frontend deployment, route `/api/*` to Java and other application paths to index.html.
+With PostgreSQL healthy, curl returns HTTP 200 and `{"status":"UP"}`. The Gradle HTTP tests start PostgreSQL through Testcontainers by default. For the owner-approved native PostgreSQL path, create a dedicated empty test database and set the following environment variable before running Gradle. Tests create project data in that database.
+
+```powershell
+$env:RIPPLE_TEST_JDBC_URL = "jdbc:postgresql://127.0.0.1:55432/ripple_p05_tests"
+.\apps\api\gradlew.bat -p apps/api test
+```
+
+The native test path defaults to user `ripple` and password `ripple_local`. Override with RIPPLE_TEST_DB_USER and RIPPLE_TEST_DB_PASSWORD when needed. Remove RIPPLE_TEST_JDBC_URL from the terminal environment to use Testcontainers again. Native verification used PostgreSQL 18.1. Container execution remains unverified on this machine.
+
+The demo opens with seed data even when the API is unavailable. Edit Cost Inputs!B4 to change CAC. Choose a project name and Save revision, then Open saved project. Reload that project URL to read its saved snapshot. Save failures retain the open editor and expose Retry save. The same revision ID is reused after a lost response. Edits made during the request stay marked unsaved. A conflict offers review in a new tab or saving a separate project. Each successful new save appends a revision.
+
+Stop the development servers with Ctrl+C and the Compose database with `docker compose stop postgres`. Its named volume retains data. A static frontend host must route `/api/*` to Java and other application paths to index.html.
+
+Run `pnpm.cmd --filter @ripple/web test:e2e` with the API available for save/reload, native editing, snapshot, dependency and clipboard checks. The checked-in Playwright configuration uses installed Microsoft Edge and starts Vite when needed. A running Vite instance is reused. The persistence tests create their own uniquely named projects. E2E_PORT and API_PORT can select isolated web/API ports. To use another Chromium installation, adjust the Playwright channel.
+
+The live OpenAPI document is at `/api/openapi`. Refresh the checked-in schema and generated web contracts after changing transport DTOs.
+
+```powershell
+curl.exe -f http://localhost:8080/api/openapi -o apps/api/openapi.json
+pnpm.cmd --filter @ripple/web api:types
+```
 
 ### Java learning notes
+
+Calculation stays in the browser because Univer owns formula evaluation and native editing/history. [WorkbookAdapter.saveSnapshot](apps/web/src/workbook/adapter.ts) waits for applied results and captures native data. Java validates the envelope and preserves the workbook as JSONB.
+
+Follow one save through the actual code:
+
+1. [ProjectController.save](apps/api/src/main/java/dev/ripple/projects/ProjectController.java) decodes the SaveRevision record. `@Valid` checks the request before the service runs. A record is a Java runtime data class with constructor/accessors, while a TypeScript interface supplies compile-time checking.
+2. [ProjectService.save](apps/api/src/main/java/dev/ripple/projects/ProjectService.java) uses `@Transactional` to surround the operation with one database transaction. Spring's proxy opens and commits it, or rolls it back if the operation fails. Compare this with an explicit database transaction callback in Node.
+3. [ProjectRepository](apps/api/src/main/java/dev/ripple/projects/ProjectRepository.java) requests a row lock. Spring Data generates the repository implementation. The service checks the expected head and the request's revision ID, then persists through RevisionRepository.
+4. [ProjectEntity](apps/api/src/main/java/dev/ripple/projects/ProjectEntity.java) and RevisionEntity use `@Entity` to map Java objects to tables. Their protected no-argument constructors let JPA hydrate database rows. Revision workbook data uses Hibernate's JSON mapping. Flyway's [V1 migration](apps/api/src/main/resources/db/migration/V1__projects_and_revisions.sql) creates the real PostgreSQL constraints.
+5. After commit, the controller returns a revision DTO. The web mutation records the receipt and refreshes the project list. The editor's captured generation determines whether later edits still need saving.
+
+Create and read an empty project with curl. The file avoids PowerShell's native argument quoting ambiguity.
+
+```powershell
+$projectId = [guid]::NewGuid().ToString()
+$bodyPath = Join-Path $env:TEMP "ripple-create-project.json"
+[IO.File]::WriteAllText($bodyPath, (@{ id = $projectId; name = "Learning project" } | ConvertTo-Json))
+curl.exe -i --json "@$bodyPath" http://localhost:8080/api/projects
+curl.exe http://localhost:8080/api/projects/$projectId
+```
+
+Expect HTTP 201, revisionNumber 0 and a null headRevisionId. Open it from Projects and save a workbook to create its first revision. [ProjectPersistenceTest](apps/api/src/test/java/dev/ripple/ProjectPersistenceTest.java) tests the corresponding create/save/reopen request chain, validation, migration and conflicts.
+
+**Ten-minute persistence exercise.** Change the curl body's name to whitespace and send it again. Observe the 400 response, locate `@NotBlank` in ApiContracts and its assertion in ProjectPersistenceTest, and explain why the service cannot insert that invalid name. Then read the concurrent-writers test and identify the repository lock that makes exactly one save succeed.
+
+**Five-minute layer exercise.** Identify the method that captures the workbook, the method that waits for applied calculations, and the existing Java method that handles GET /api/health. Trace each caller. Explain why adding a financial formula to the seed requires no Java arithmetic.
 
 [RippleApplication](apps/api/src/main/java/dev/ripple/RippleApplication.java) calls `SpringApplication.run`. The `@SpringBootApplication` annotation enables component discovery and auto-configuration, including the embedded HTTP server. In Express you would usually instantiate the server and attach each handler yourself.
 

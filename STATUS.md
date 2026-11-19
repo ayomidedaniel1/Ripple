@@ -1,5 +1,46 @@
 # Ripple status · 2026-11-19
 
+## Prompt 05 · Real project and revision persistence
+
+Implemented Java persistence and the save/reopen flow. V1 creates projects and immutable JSONB workbook revisions. JPA repositories and the transactional service enforce an expected head, serialize writers with a project row lock, and replay an identical revision ID without adding history. DTOs, bounded JSON validation and typed error responses cover invalid requests, not-found, conflicts and storage failures. Project metadata is paginated. OpenAPI 3.0 is exported in apps/api/openapi.json and generates apps/web/src/api-schema.d.ts using openapi-typescript 7.10.1.
+
+The editor uses real TanStack Query requests for project discovery, save receipts and reopen. A failed save retains its request and the open workbook. A retry after a lost acknowledgement returns the committed revision while later edits stay unsaved. A stale tab can review the current saved workbook or explicitly create a separate project. Calculation writes are distinguished using the SDK's exported sourceFormulaData field so a reopened workbook remains clean. A new browser assertion reproduced the earlier false-unsaved label, then passed after the fix.
+
+| Verification command / action | Result |
+| --- | --- |
+| JDK 21 + RIPPLE_TEST_JDBC_URL pointing at ripple_p05_tests, gradlew.bat -p apps/api test bootJar | Ten HTTP integration tests passed against native PostgreSQL 18.1. Flyway validation, JPA schema validation, create/list/get, JSONB reopen, invalid/malformed/deep/oversized input, UUID validation, cross-project 404, explicit expected-head presence, stale conflict, concurrent writers and concurrent retries executed. |
+| curl against isolated API port 8081 | Create returned 201 with revisionNumber 0 and null head. GET returned the created project. OpenAPI exported successfully and its nullable IDs generated correctly. |
+| pnpm.cmd --filter @ripple/web api:types | Generated web contracts from the live Java schema. |
+| pnpm.cmd typecheck, pnpm.cmd test, pnpm.cmd build | Strict TypeScript and production build passed. Five frontend tests passed. The existing lazy SDK chunk-size warning remains. |
+| API_PORT=8081, E2E_PORT=5175, pnpm.cmd --filter @ripple/web test:e2e | Six Edge tests passed. Three persistence cases cover native edit → save → project route → reload with formulas/formats; committed response loss/retry with later edits preserved; and stale-tab conflict/save-as-new-project. The three Prompt 04 editor checks also passed. |
+| Visual review | [Saved desktop](docs/evidence/prompt-05/saved-desktop.png) and [saved mobile](docs/evidence/prompt-05/saved-mobile.png) were captured. A 390px layout check passed. New evidence remains under the user-ignored docs directory. |
+
+**Approved environment deviation.** Docker is unavailable. The owner explicitly chose native PostgreSQL for this milestone. The isolated verification servers on ports 8081 and 5175 were stopped after testing. The dedicated native databases remain available for inspection. The same integration test classes default to a real Testcontainers PostgreSQL 18.3 container when RIPPLE_TEST_JDBC_URL is absent. That container path is implemented and unverified locally. Native tests use a dedicated database, and the mode is a Gradle test input so switching it does not reuse the other mode's result.
+
+**Limits and decisions.** Snapshot metadata is version 1 / Univer 1.5.2. Requests are capped at 6 MiB, snapshots at 5 MiB, JSON depth at 128, sheets at 64 and populated cells at 100,000. Native resources are preserved opaquely after structural checks. Broader SDK resource validation and version migration remain future work. No server-side formula evaluation was added.
+
+The [architecture](docs/ARCHITECTURE.md#implemented-in-prompt-05) describes schema, locking, idempotency and payload boundaries. [README Java learning notes](README.md#java-learning-notes) follow ProjectController → ProjectService → ProjectRepository / RevisionRepository → PostgreSQL, explain records, @Entity, @Transactional and Flyway, provide tested curl requests and a ten-minute validation exercise. Existing Prompt 03/04 work and the design direction were preserved.
+
+## Prompt 04 · Real Univer editor
+
+Completed the editor milestone on feat/ripple-foundation. Projects opens /demo with the native open-source Sheets Core editor. The three-sheet financial model includes CAC, customers, revenue, profit and cash runway. Formulas and numeric results come from Univer. The workbook adapter owns initialization, selection/range navigation, reads/writes, subscriptions, applied-result waits, native history and JSON capture/load. Capture is in memory. Restore recreates the editor from a detached versioned snapshot. The React lifecycle cancels the initial StrictMode setup before allocating an instance, then disposes subscriptions and the private host at cleanup.
+
+| Verification | Observed outcome |
+| --- | --- |
+| pnpm.cmd install --offline --frozen-lockfile | Completed after installing @univerjs/presets and preset-sheets-core 1.5.2, RxJS 7.8.2 and Playwright 1.58.2. All selected Univer runtime packages resolve to 1.5.2. Protobufjs's optional build script is explicitly disabled. |
+| pnpm.cmd test | Five tests passed, including detached snapshot, payload bound and sheet-identity validation. |
+| pnpm.cmd typecheck and pnpm.cmd build | Strict TypeScript includes the adapter and browser tests. Production build passed with the SDK chunk-size warning. |
+| pnpm.cmd --filter @ripple/web test:e2e | Three Edge browser tests passed. Native edit changes profit -5000 → -8000 and runway 48 → 30 months. Undo/redo, capture/fresh-instance restore, rapid edits, cross-sheet navigation, range selection, route unmount/remount, quoted/absolute/mixed refs, native copy/paste, rename, errors, zero, cancel and no-op paths executed. |
+| Public dependency spike | A1 queries return direct consumers including B1. Querying B1 finds C1. Literal source cells have no formula tree. Renaming updates the formula qualifier. Details and limits are in the [runtime matrix](docs/FEASIBILITY.md#prompt-04-runtime-capability-matrix) and [raw evidence](docs/evidence/prompt-04/sdk-spike.json). |
+| Production preview on port 5174 | Real model computed -5000 profit. Developer diagnostics and window.rippleEditor were absent. No uncaught JavaScript errors during editor initialization. |
+| Visual inspection | Reviewed [desktop](docs/evidence/prompt-04/editor-desktop.png) and [390px](docs/evidence/prompt-04/editor-mobile.png) screenshots. Native scroll confines the sheet horizontally. Outputs and diagnostics wrap below on small screens. Corrected global header styling that had affected Univer's toolbar. |
+
+**Known limits.** Five MiB local snapshot bound, no database-backed workbook save yet. Native plain-text paste can replace number formatting. The roughly 6.5 MB editor chunk is isolated from the initial route but still needs later performance work. SheetValueChanged includes calculation writes, so its generation is an observation counter. Tested applied-result behavior covers this synchronous OSS subset. Dynamic refs, spills, volatile formulas, external books, worker execution and async custom functions retain incomplete coverage. Full screen-reader verification and long-session leak profiling await QA.
+
+Used the existing Impeccable guidance, the React quality checklist, official Univer React/formula documentation, installed declarations/ESM, local Playwright tests and Playwright MCP. Univer documentation MCP tools remain unavailable in this session. Kept the existing user additions that ignore docs/ and .impeccable/. New evidence is stored locally under the ignored docs directory. No backend code changed or Java tests rerun in this frontend milestone.
+
+**Java learning notes.** Calculation belongs to the browser's real SDK. The current Java controller handles health. Prompt 05 will accept the adapter's snapshot through a controller, service and repository and store it transactionally. The [README exercise](README.md#java-learning-notes) asks the owner to identify the snapshot method, applied-result wait and current health handler and explain each layer's responsibility.
+
 ## Prompt 03 · Runnable foundation
 
 Overview and Projects run in Vite with strict TypeScript, React, TanStack Router/Query, Tailwind tokens and locally bundled fonts. A validated health response drives loading, connected and retry states. Spring Boot 3.5.16 serves GET /api/health using Actuator's database-backed health and a JSON record. Gradle 8.14.3 wrapper, validation, JDBC, PostgreSQL, Flyway, local CORS, Compose and .env.example are in place. The project list describes the current storage state. No workbook or revision functionality was added.
@@ -61,14 +102,14 @@ Ready to **start** Prompt 03. The current Java command still reports 17.0.13 and
 
 ## Exact next prompt
 
-Prompt 04 - Real Univer editor spike and demo workbook
+Prompt 06 - Correct, bounded dependency graph index
 
 ```text
-Read current project state and the SDK feasibility notes. Integrate the current *open-source Univer Sheets Core preset* into the actual React workspace. Check installed types and official docs before coding. Initialize/dispose only once per editor lifecycle; ensure editor has usable dimensions and no React StrictMode double-mount problems. Keep an adapter boundary around SDK calls with typed methods: initialize, load workbook, save snapshot, get/set selected cell or range, subscribe/unsubscribe to events where supported.
+Study current Univer formula APIs/source and docs/FEASIBILITY.md before implementation. Design and implement a typed dependency indexing layer that derives formula precedents from *actual Univer workbook formulas*, not from hardcoded demo data. Prefer verified public SDK dependency APIs if adequate; otherwise use a well-tested parser/indexer for a precisely documented supported subset. Cover A1 references, absolute/mixed references, rectangles/ranges, multiple sheets, quoted sheet names, cycles and duplicate edges. Show node identifiers containing workbookId/sheetId/address, and track graph confidence/completeness per formula.
 
-Create a believable multi-sheet demo financial workbook with inputs, formulas, money/percent formatting, cross-sheet references and multiple named business metrics (CAC, customers, revenue, profit, runway). Values must be calculated by Univer, not manually hardcoded. Render the native editor, allow editing, verify recalculation, undo/redo and snapshot round-trip. Build a small developer diagnostic panel (development only) to show selected address and observed formula/value to help future milestones.
+Do not claim dynamic arrays, INDIRECT, OFFSET, external workbook references, spills or named ranges are supported unless verified. Mark unknown/dynamic dependencies; never silently show an incomplete graph as comprehensive. Keep performance reasonable for medium-sized sheets: incremental rebuild where feasible, caps/debounce, and no rendering every cell as a node.
 
-Execute the minimum feasibility spikes noted in docs/FEASIBILITY.md and update the capability matrix with actual code/test evidence. Add tests for adapter logic and a browser E2E of editing a formula input and seeing the real computed result. If formula recalculation/events are async, await real readiness instead of sleeps. Do not build the graph yet.
+Create the Dependency Explorer UI with @xyflow/react: focused upstream/downstream graph, zoom/fit, path highlighting, selected cell details, keyboard navigation and click-to-select cell in Univer. Link to the selected cell and show references visibly.
 
-Record exact SDK versions, known limitations, test outcomes and screenshots; update STATUS.md. Java learning: describe why calculation remains in the browser, the API's future responsibilities, and a small exercise identifying the responsibility of each layer. STOP.
+Add deterministic unit tests for parser/indexer edge cases, cycles and cross-sheet refs; Playwright test with real workbook selection proving the graph's references. Verify builds. Update docs/limitations and STATUS.md. Java learning: short comparison of TS graph indexing vs a Java Map/Set implementation, with a tiny Java exercise (no scope creep). STOP.
 ```

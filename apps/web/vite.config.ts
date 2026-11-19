@@ -15,6 +15,6 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       proxy: { '/api': { target: 'http://127.0.0.1:' + (env.API_PORT || '8080'), changeOrigin: true } },
     },
-    test: { environment: 'jsdom' },
+    test: { environment: 'jsdom', exclude: ['e2e/**', 'node_modules/**'] },
   }
 })

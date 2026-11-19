@@ -1,4 +1,4 @@
-# Ripple architecture proposal
+# Ripple architecture
 
 The first durable slice is **open the seed → edit an assumption → save a revision → reload the same workbook**. It establishes both sources of truth early. Univer owns the live workbook and all calculated results. PostgreSQL, accessed through the Java API, owns committed revisions. The relationship between a formula and a cell can explain a change only after Ripple observes the values on both sides of the edit.
 
@@ -12,7 +12,7 @@ The first durable slice is **open the seed → edit an assumption → save a rev
 | API client | Typed HTTP, retry state, query invalidation | Generate request/response types from versioned OpenAPI. TanStack Query caches metadata and immutable revisions by ID. A refetch must never overwrite a dirty editor. |
 | Spring Boot + PostgreSQL | Validate snapshot envelopes, persist revisions and scenario state, control concurrency | Spring Web controllers, validation, transactional services, Spring Data JPA, Flyway. Keep workbook JSON opaque to business logic. Local Compose database. [Spring Data guide](https://spring.io/guides/gs/accessing-data-jpa/) |
 
-For the backend foundation, target JDK 25 with a compatible Gradle 9.x wrapper (9.1+ for Java 25). JDK 21 is the project-approved fallback. The inspected Spring Boot 4.1.2 requirements accept Java 17–27 and Gradle 8.14+ within 8.x or 9.x. Local Java 17 satisfies Boot's floor but falls below Ripple's. Confirm the JDK, wrapper, Boot plugins and JUnit suite together in Prompt 03. [Spring Boot requirements](https://docs.spring.io/spring-boot/system-requirements.html) · [Gradle JVM matrix](https://docs.gradle.org/current/userguide/compatibility.html)
+The verified implementation uses JDK 21, Spring Boot 3.5.16 and Gradle wrapper 8.14.3. JDK 21 is the project-approved fallback because this machine's system Java is 17 and no JDK 25 was installed. Verification used portable Temurin 21.0.13+9. [Spring Boot 3.5 requirements](https://docs.spring.io/spring-boot/3.5/system-requirements.html) · [Gradle JVM matrix](https://docs.gradle.org/current/userguide/compatibility.html)
 
 ## Snapshot contract and proposed schema
 
@@ -20,10 +20,22 @@ The wire envelope contains a Ripple schema version, exact Univer version and wor
 
 | Introduce | Table | Keys and constraints |
 | --- | --- | --- |
-| 05 | project | UUID id, name, created/updated timestamps, nullable head revision ID. A new empty project has no head. |
-| 05 | workbook_revision | UUID id, project FK, parent revision, sequence, envelope metadata, JSONB snapshot, request key and creation time. Immutable rows. Unique (project, sequence) and (project, request key). Enforce same-project head and parent references. |
+| 05 | projects | UUID id, name, created/updated timestamps, nullable head revision ID and revision number. A new empty project has no head. |
+| 05 | workbook_revisions | Client UUID id doubles as the retry key, project FK, parent revision, sequence, envelope metadata, JSONB workbook and creation time. Immutable rows. Unique (project, sequence). Same-project head and parent references. |
 | 08 | scenario | UUID id, project FK, immutable base revision FK, name, version, draft envelope, state, optional applied revision FK. Base/applied revision belong to the same project. Applied revision records scenario provenance. |
 | 09 | canvas_pin | UUID id, project FK, sheet ID, bounded coordinates/range, metric/chart kind, order and configuration. Resolve values against the selected revision or draft on load. Deleted sheets yield unavailable pins. |
+
+### Implemented in Prompt 05
+
+The implemented tables are `projects` and `workbook_revisions`. The revision's client-generated UUID doubles as its retry key. Each project has a nullable head and monotonically increasing revision number. A pessimistic row lock serializes saves. A transaction checks the retry key before comparing the expected head, inserts the revision, and advances the project. Repeating the same ID, parent and snapshot returns the original receipt. Reusing an ID for different data or saving against a stale head returns 409. Foreign keys keep a head and parent within the owning project. [Migration](../apps/api/src/main/resources/db/migration/V1__projects_and_revisions.sql) · [Service](../apps/api/src/main/java/dev/ripple/projects/ProjectService.java)
+
+The request has `id`, explicit nullable `expectedRevisionId`, and a snapshot envelope with schemaVersion 1, univerVersion 1.5.2 and the native workbook object. Java preserves that object as JSONB with separate version columns. Validation checks the version, sheet identities/names, dimensions and sparse cell bounds while preserving opaque SDK resources. Limits are 6 MiB per HTTP request, 5 MiB per snapshot, 128 JSON nesting levels, 64 sheets, 100,000 rows per sheet, 16,384 columns and 100,000 populated cells in total. This bounds the current supported format. Comprehensive validation of every native resource remains outside this milestone.
+
+GET /api/projects accepts page (zero-based) and size (1–100, default 25) and returns metadata with hasMore. GET /api/projects/{id} returns the head ID. Revision bodies are fetched separately by project and revision ID. An unknown or cross-project revision yields 404. Project creation accepts a client UUID and name. Repeating that creation with the same name is idempotent. API errors carry a stable code, message and nullable currentRevisionId. Validation returns 400, conflicts 409, excessive payloads 413 and storage failure 503.
+
+The web editor fetches its project/head once on entry and keeps the live workbook locally. Background metadata refetch cannot replace the editor. A pending save retains its immutable request ID and snapshot after a network failure. Newer edits keep their unsaved state when an older receipt arrives. Validation failures allow a corrected snapshot to be captured again. Conflict recovery opens the saved project for review or explicitly creates a separate project. Snapshot capture/restore remains an adapter capability. The editor's save controls now use the Java API.
+
+The live OpenAPI document is /api/openapi. [Exported schema](../apps/api/openapi.json) and [generated TypeScript](../apps/web/src/api-schema.d.ts) describe the boundary. Default integration tests start Testcontainers PostgreSQL. The owner approved an explicit native PostgreSQL test URL for this environment, whose Docker engine is unavailable. [HTTP suite](../apps/api/src/test/java/dev/ripple/ProjectPersistenceTest.java) · [Browser save/reload suite](../apps/web/e2e/persistence.spec.ts)
 
 ## Proposed HTTP operations
 

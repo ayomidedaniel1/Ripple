@@ -10,14 +10,15 @@ function mount(path: string) {
   render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>)
 }
 test('loads the overview, reports API health and opens projects', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ status: 'UP' })))
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(url.startsWith('/api/projects') ? { projects: [], hasMore: false } : { status: 'UP' }))))
   mount('/')
   await screen.findByText('API connected')
   fireEvent.click(screen.getByRole('link', { name: /Open projects/ }))
   await screen.findByRole('heading', { name: 'Saved workbooks' })
 })
 test('a direct project link remains usable after a malformed health response and retries', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({ status: 'UP' })))
+  let healthCalls = 0
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(url.startsWith('/api/projects') ? { projects: [], hasMore: false } : ++healthCalls === 1 ? {} : { status: 'UP' }))))
   mount('/projects')
   await screen.findByText('API unavailable')
   screen.getByRole('heading', { name: 'Projects' })
