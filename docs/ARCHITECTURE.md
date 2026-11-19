@@ -1,0 +1,79 @@
+# Ripple architecture proposal
+
+The first durable slice is **open the seed → edit an assumption → save a revision → reload the same workbook**. It establishes both sources of truth early. Univer owns the live workbook and all calculated results. PostgreSQL, accessed through the Java API, owns committed revisions. The relationship between a formula and a cell can explain a change only after Ripple observes the values on both sides of the edit.
+
+## Components and boundaries
+
+| Component | Owns | Boundary |
+| --- | --- | --- |
+| Vite + React workspace | Routing, workspace panels, keyboard focus, loading and recovery | TanStack Router Vite plugin before React's plugin. Lazy-load the editor route. In development proxy relative `/api` requests to Spring. In production serve static assets with SPA fallback and route `/api/*` to Java before that fallback. [Router integration](https://tanstack.com/router/latest/docs/installation/with-vite) · [Vite proxy](https://vite.dev/config/server-options.html) |
+| Workbook adapter | One active Univer instance, disposable observers, addresses, typed reads, edits, capture and restore | Exchange detached data with React. Preserve native keyboard behavior. Route unmount, workbook switch and scenario discard invalidate pending reads. [SDK evidence and spike](FEASIBILITY.md) |
+| Investigation state | Baseline observations, query scope, edge coverage, current applied generation | React Flow consumes a bounded neighborhood. Inspector and Recharts pins consume the same observed result set. Keep editing and cell rendering inside Univer. |
+| API client | Typed HTTP, retry state, query invalidation | Generate request/response types from versioned OpenAPI. TanStack Query caches metadata and immutable revisions by ID. A refetch must never overwrite a dirty editor. |
+| Spring Boot + PostgreSQL | Validate snapshot envelopes, persist revisions and scenario state, control concurrency | Spring Web controllers, validation, transactional services, Spring Data JPA, Flyway. Keep workbook JSON opaque to business logic. Local Compose database. [Spring Data guide](https://spring.io/guides/gs/accessing-data-jpa/) |
+
+For the backend foundation, target JDK 25 with a compatible Gradle 9.x wrapper (9.1+ for Java 25). JDK 21 is the project-approved fallback. The inspected Spring Boot 4.1.2 requirements accept Java 17–27 and Gradle 8.14+ within 8.x or 9.x. Local Java 17 satisfies Boot's floor but falls below Ripple's. Confirm the JDK, wrapper, Boot plugins and JUnit suite together in Prompt 03. [Spring Boot requirements](https://docs.spring.io/spring-boot/system-requirements.html) · [Gradle JVM matrix](https://docs.gradle.org/current/userguide/compatibility.html)
+
+## Snapshot contract and proposed schema
+
+The wire envelope contains a Ripple schema version, exact Univer version and workbook object. Validate supported envelope version, required identifiers, sheet-order consistency, JSON shape and size before persistence or mounting. Bound request bytes before full parsing, and bound depth, sheets and populated cells. Set numeric limits from the seed size and measured restore costs, then test just below and above them. Return a readable unsupported-version error on reopen. Persist complete native resources and formatting with the workbook.
+
+| Introduce | Table | Keys and constraints |
+| --- | --- | --- |
+| 05 | project | UUID id, name, created/updated timestamps, nullable head revision ID. A new empty project has no head. |
+| 05 | workbook_revision | UUID id, project FK, parent revision, sequence, envelope metadata, JSONB snapshot, request key and creation time. Immutable rows. Unique (project, sequence) and (project, request key). Enforce same-project head and parent references. |
+| 08 | scenario | UUID id, project FK, immutable base revision FK, name, version, draft envelope, state, optional applied revision FK. Base/applied revision belong to the same project. Applied revision records scenario provenance. |
+| 09 | canvas_pin | UUID id, project FK, sheet ID, bounded coordinates/range, metric/chart kind, order and configuration. Resolve values against the selected revision or draft on load. Deleted sheets yield unavailable pins. |
+
+## Proposed HTTP operations
+
+| Prompt | Operation | Outcome |
+| --- | --- | --- |
+| 03 | GET /api/health | Minimal connectivity response used by the routed web client. |
+| 05 | POST/GET /api/projects, GET /api/projects/{id} | Create/list metadata or return the project head. Lists omit snapshot bodies. |
+| 05 | POST /api/projects/{id}/revisions, GET /api/projects/{id}/revisions/{revisionId} | Submit snapshot, expected head (nullable for first save) and request key. Read an immutable revision by ID. |
+| 08 | POST/GET /api/projects/{id}/scenarios, GET/PATCH/DELETE an individual scenario | Branch from a revision, list, resume, version-check draft saves/renames or discard. |
+| 08 | POST /api/projects/{id}/scenarios/{scenarioId}/apply | Compare expected draft version and project head to the scenario base. Create a new revision and record the applied state in one transaction. |
+| 09 | GET/PUT /api/projects/{id}/canvas | Read or version-check the ordered pin configuration. |
+
+Serialize competing revision writes on the project row. Within one transaction check an existing request key first, compare the expected head, insert a revision and advance the head. An identical retry returns the original receipt. Reusing a key for different content or competing with a changed head yields 409. Scenario apply checks and locks the project and scenario in a consistent order. On conflict preserve the draft for review. Dirty state clears only when the acknowledged save still matches the editor generation.
+
+Use 400 for malformed/invalid envelopes, 413 for excessive size, 404 for unknown or mismatched resource IDs and 409 for version conflicts. Return a stable error code and actionable message. After network failure retain unsaved work in the active editor and retry using the original request key. Use an explicit local frontend origin if cross-origin development is needed. Render workbook strings as text. Keep credentials server-side and workbook contents out of telemetry.
+
+## Recalculation, graph coverage and isolation
+
+1. Load a validated snapshot in the editor. Wait for the tested applied-result barrier and capture detached baseline observations keyed by workbook ID, sheet ID, row and column. Preserve formula, value type, error and display string. Include added/deleted populated cells when comparing snapshots.
+2. A committed edit invalidates the previous comparison. Increment a generation, batch affected ranges and await the tested barrier for this workbook. Discard stale work after another edit or switch. Calculation writes must not recursively start new user-edit generations. If freshness cannot be established, expose a pending/error state with retry. A sleep or two identical reads cannot prove settlement.
+3. Read observed cells within a declared comparison scope and budget, including inputs without dependents. Compare typed results against the baseline, including errors, blanks and formula changes with equal values. Report numeric deltas only for compatible numeric values, and percentages only for a nonzero baseline. Mark partial scans. A dependency candidate with an unchanged result contributes no value delta.
+4. Prefer scoped public tree/range queries. Resolve names to sheet IDs, preserve rectangles, deduplicate edges and stop cycles with a visited set. Bound nodes, depth and range expansion. Invalidate on formula edits and structural changes. If a query misses static precedents, use the SDK tokenizer or a tested static-reference parser for A1, mixed/absolute refs, quoted sheet names and rectangles. Keep INDIRECT, OFFSET, spills, volatile functions, external books and untested names explicitly incomplete. An observed change can have an unknown path.
+5. Branch only from a persisted revision. Keep serialized baseline bytes outside the SDK, deserialize a new working copy and use a fresh editor instance for each branch switch. Save drafts only to the scenario endpoint. On discard dispose the instance, invalidate pending callbacks and reopen the base revision. Apply commits the checked draft as a new revision. A later project head requires conflict resolution.
+
+## Build and verification order
+
+| Prompt | Smallest useful result | Evidence required |
+| --- | --- | --- |
+| 02 | Investigation workspace and demo specified | Reference inspection, accessibility and responsive acceptance checklist. |
+| 03 | Browser route reads a real Java health endpoint | Frontend smoke/build/typecheck, Gradle HTTP test, browser request, local PostgreSQL startup. |
+| 04 | Seed edits and restores in the native editor | Strict typecheck and Playwright fixture in FEASIBILITY, including cleanup and cross-sheet applied results. |
+| 05 | Save, close, reload a real revision | JUnit HTTP tests with PostgreSQL Testcontainers and Flyway. Check invalid payloads, missing IDs, duplicate requests, simultaneous writers, rollback and reload. |
+| 06–07 | Navigate dependencies and explain an actual edit | Vitest coverage for ranges, cycles, unsupported refs and stale async completion. Browser proof of selected address, observed delta, no-op, errors and undo/redo. |
+| 08–09 | Branch, discard/apply and persist pins | Verify baseline unchanged across refresh/discard, stale scenario conflict, retry after lost receipt, pin updates and missing targets. Test draft endpoints against PostgreSQL. |
+| 10–12 | Polished investigation, hostile QA, release evidence | Keyboard/reduced-motion checks, desktop/small viewport screenshots, bounded large-workbook timings, clean startup and demo replay. |
+
+## Java learning notes
+
+These are proposed responsibilities. The repository currently contains no Ripple Java classes. First build the Prompt 03 health controller and its HTTP test. The first request that needs all layers is saving a revision in Prompt 05.
+
+| Java/Spring term | Familiar TypeScript/Node concept | What to look for in Ripple |
+| --- | --- | --- |
+| Controller, `@RestController` | An Express router with JSON serialization | Maps HTTP input to a typed request and calls a service. Read the future health controller first. |
+| DTO and record | Wire type and a small data constructor | A DTO describes the HTTP shape. A Java record supplies a constructor and accessors at runtime. Its component references are final, so nested mutable data still needs care. |
+| Validation, `@Valid` | Running a schema validator at a route boundary | Checks the decoded DTO before business rules. A valid JSON shape can still conflict with the current head. |
+| Service, constructor injection | A use-case function receiving its database dependency | Spring constructs the service with its repository. The revision service owns expected-head and retry semantics. |
+| Repository and entity | A typed persistence gateway and ORM row mapping | Spring Data implements the repository interface. An `@Entity` maps persisted fields to table columns. Keep API DTOs independent of entity lifecycles. |
+| Transaction, `@Transactional` | A database transaction callback | Insert the revision and move the head together. An exception must leave the previous head usable. |
+| Flyway migration | A numbered SQL migration | Creates the actual constraints. PostgreSQL integration tests exercise them on a fresh database. |
+
+**Trace a save.** The controller decodes the DTO. The service opens the transaction and checks the expected head through the repository. PostgreSQL stores the revision and updates the project. After commit the controller returns a receipt, and the client can display the saved revision.
+
+**Five-minute exercise.** Sketch two requests that both expect revision 3. Label where JSON validation succeeds, which transaction advances the head to 4, where the other receives 409, and what each browser retains. Revisit the sketch against the actual controller, service and concurrent HTTP test in Prompt 05.

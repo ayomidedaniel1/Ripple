@@ -4,7 +4,7 @@
 
 Ripple is an interactive spreadsheet debugger and scenario explorer built with the open-source **Univer Office SDK**. It helps people answer: **“If I change this cell, what else changes, and why?”**
 
-> Status: **project specification / not implemented**. This starter pack contains instructions and a milestone-by-milestone build plan. Do not mistake documented features for working software.
+> **Foundation milestone.** The overview and projects routes share a live connectivity indicator backed by a Spring Boot HTTP endpoint and PostgreSQL. The workbook workflows below describe subsequent milestones.
 
 ## The problem
 Complex workbooks show calculated numbers without making the *chain of causality* easy to inspect. When a business assumption changes, users struggle to see which other cells changed, whether a formula is broken, and what would happen if they try another assumption. Traditional formula-auditing tools are useful, but full-workbook impact analysis and clear scenario comparisons are awkward.
@@ -74,7 +74,39 @@ These are **directional inspiration**, not templates to clone. Aim for premium e
 Follow `PROMPTS.md`, one numbered prompt at a time. The prompts cover discovery, product design, project setup, Java persistence, Univer integration, dependency engine, change tracking, scenarios, Impact Canvas, QA, and release. **Do not skip gate verification.**
 
 ## Local development
-**Not yet runnable**. Prompt 03 will scaffold the actual project, pin framework versions, and add verified commands here. Intended prerequisites: Git, Node.js LTS, pnpm, a supported Java LTS and Gradle wrapper, Docker Desktop / Compose. Commands are intentionally not invented before the project exists.
+
+Use Node 24, pnpm 12.21.0, JDK 21 and PostgreSQL. The Gradle 8.14.3 wrapper is included. Set `JAVA_HOME` to the JDK 21 installation. Commands below run in PowerShell from the repository root. On POSIX use `pnpm` and `sh apps/api/gradlew` in place of the Windows launchers.
+
+1. Copy `.env.example` to `.env` for local overrides. Defaults use PostgreSQL database/user `ripple`, local password `ripple_local`, host port 5433, API port 8080 and frontend origin `http://localhost:5173`.
+2. With Docker Engine and Compose available, start PostgreSQL using `docker compose up -d --wait postgres`. Alternatively point the API at a dedicated local PostgreSQL database using the POSTGRES settings in `.env`. The database user needs permission to create Flyway's history table. This milestone has zero application migrations.
+3. Install dependencies and start the API:
+
+```powershell
+pnpm.cmd install --frozen-lockfile
+.\apps\api\gradlew.bat -p apps/api bootRun
+```
+
+4. From another root terminal, run `pnpm.cmd dev` and open [Ripple locally](http://localhost:5173). Overview and Projects use the same health query. Vite forwards relative `/api` requests to Spring. The status refreshes every 30 seconds while the page is active and offers Retry after failure.
+
+```powershell
+curl.exe -i http://localhost:8080/api/health
+pnpm.cmd typecheck
+pnpm.cmd test
+pnpm.cmd build
+.\apps\api\gradlew.bat -p apps/api test bootJar
+```
+
+With PostgreSQL healthy, curl returns HTTP 200 and `{"status":"UP"}`. Integration tests use a running local database with the same configuration as the app. Stop the development servers with Ctrl+C and the Compose database with `docker compose stop postgres`. The named volume retains its data. For a static frontend deployment, route `/api/*` to Java and other application paths to index.html.
+
+### Java learning notes
+
+[RippleApplication](apps/api/src/main/java/dev/ripple/RippleApplication.java) calls `SpringApplication.run`. The `@SpringBootApplication` annotation enables component discovery and auto-configuration, including the embedded HTTP server. In Express you would usually instantiate the server and attach each handler yourself.
+
+[HealthController](apps/api/src/main/java/dev/ripple/HealthController.java) uses `@RestController` to register an HTTP handler whose return value Spring serializes as JSON. Spring passes its managed Actuator `HealthEndpoint` into the constructor (dependency injection). The nested `HealthResponse` record supplies a constructor and accessor for the response field at runtime. A TypeScript interface alone disappears during compilation.
+
+**Follow a request.** Vite proxies GET /api/health to the controller. Actuator aggregates its health contributors, including a JDBC connection check against PostgreSQL. The controller maps UP to HTTP 200 and other states to 503. The React client validates the JSON before displaying “API connected.” This slice needs no business service or JPA repository. Flyway runs during startup.
+
+**Ten-minute exercise.** Read [HealthControllerTest](apps/api/src/test/java/dev/ripple/HealthControllerTest.java). Temporarily add a `service` field with value `ripple-api` to the record, adjust the controller and test expectation, then run the Gradle test and curl commands above. Compare the JSON keys with the record components. Revert your exercise changes when finished.
 
 ## Engineering principles
 - Verify installed Univer APIs before using them. SDK behavior is authoritative, not README promises.

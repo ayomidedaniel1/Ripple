@@ -1,2 +1,8 @@
 "agents.md" 
 "prompts.md" 
+node_modules/
+dist/
+.gradle/
+build/
+.env
+.playwright-mcp/

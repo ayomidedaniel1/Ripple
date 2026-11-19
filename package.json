@@ -1,0 +1,11 @@
+{
+  "name": "ripple",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "pnpm --filter @ripple/web dev",
+    "test": "pnpm --filter @ripple/web test",
+    "build": "pnpm --filter @ripple/web build",
+    "typecheck": "pnpm --filter @ripple/web typecheck"
+  }
+}
