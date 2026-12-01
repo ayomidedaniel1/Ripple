@@ -1,10 +1,12 @@
 import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
-import type { IWorkbookData, IDisposable, CellValue, ICellData } from '@univerjs/presets'
+import type { IWorkbookData, IWorksheetData, IDisposable, CellValue, ICellData } from '@univerjs/presets'
 import { UniverSheetsCorePreset, CalculationMode, SheetValueChangeType, SheetSkeletonChangeType } from '@univerjs/preset-sheets-core'
 import enUS from '@univerjs/preset-sheets-core/locales/en-US'
 import '@univerjs/preset-sheets-core/lib/index.css'
 import { copySnapshot, sdkVersion } from './snapshot'
 import type { WorkbookSnapshot } from './snapshot'
+import type { DependencyData } from '../dependencies/model'
+import { cellRange, referenceId } from '../dependencies/model'
 
 export interface CellReference { sheetId: string; address: string }
 export interface CellObservation extends CellReference {
@@ -22,6 +24,9 @@ export class WorkbookAdapter {
   private workbook
   private disposed = false
   private generation = 0
+  private dependencyVersion = 0
+  private dependencyQueue: Promise<void> = Promise.resolve()
+  private dependencyCache?: { signature: string; data: DependencyData }
   private readonly subscriptions: Array<IDisposable> = []
   private readonly listeners = new Set<(event: AdapterEvent) => void>()
 
@@ -48,6 +53,7 @@ export class WorkbookAdapter {
       api.addEvent(api.Event.SheetHideChanged, () => { this.generation++; this.emit('edit') }),
       api.addEvent(api.Event.SheetTabColorChanged, () => { this.generation++; this.emit('edit') }),
       api.addEvent(api.Event.SheetSkeletonChanged, ({ payload }) => {
+        if (payload.id === SheetSkeletonChangeType.SET_WORKSHEET_ACTIVE) this.emit('selection')
         if (payload.id !== SheetSkeletonChangeType.SET_WORKSHEET_ACTIVE && payload.id !== SheetSkeletonChangeType.SET_WORKSHEET_ROW_AUTO_HEIGHT) {
           this.generation++
           this.emit('edit')
@@ -71,6 +77,7 @@ export class WorkbookAdapter {
   }
 
   private emit(kind: WorkbookEvent, calculationWrite = false) {
+    if (kind === 'edit' && !calculationWrite) this.dependencyVersion++
     if (!this.disposed) this.listeners.forEach(listener => listener({ kind, generation: this.generation, calculationWrite }))
   }
 
@@ -103,6 +110,17 @@ export class WorkbookAdapter {
     if (!sheet) throw new Error('Sheet is unavailable')
     this.workbook.setActiveSheet(sheet)
     sheet.getRange(reference.address).activate()
+    // Restoring a sheet's remembered selection may not emit SelectionChanged in 1.5.2.
+    this.emit('selection')
+  }
+
+  navigate(reference: CellReference): void {
+    this.select(reference)
+    const sheet = this.workbook.getActiveSheet()
+    const range = sheet.getRange(reference.address).getRange()
+    sheet.scrollToCell(range.startRow, range.startColumn, 0)
+    // The Facade selects and scrolls. Restore browser keyboard focus to this mount's native grid.
+    this.container.querySelector<HTMLCanvasElement>('section[data-range-selector] > canvas')?.focus({ preventScroll: true })
   }
 
   read(reference: CellReference): CellObservation {
@@ -115,6 +133,10 @@ export class WorkbookAdapter {
       value: range.getRawValue() ?? null, display: range.getDisplayValue(),
       data: structuredClone(range.getCellData()),
     }
+  }
+
+  hasSheet(id: string) {
+    return Boolean(this.workbook.getSheetBySheetId(id))
   }
 
   async setValue(reference: CellReference, value: CellValue): Promise<void> {
@@ -145,6 +167,7 @@ export class WorkbookAdapter {
     this.assertActive()
     const copy = copySnapshot(snapshot)
     this.generation++
+    this.dependencyVersion++
     this.runtime.univerAPI.disposeUnit(this.workbook.getId())
     this.workbook = this.runtime.univerAPI.createWorkbook(copy.workbook)
     await this.settled()
@@ -161,6 +184,94 @@ export class WorkbookAdapter {
       tree: await formula.getCellDependencyTree({ ...target, row: range.startRow, column: range.startColumn }, 10_000),
       dependents: await formula.getRangeDependents([{ ...target, range }], 10_000),
     }
+  }
+
+  selectedPosition() {
+    this.assertActive()
+    const sheet = this.workbook.getActiveSheet()
+    const selected = sheet.getSelection()?.getActiveRange()?.getRange()
+    return selected ? { workbookId: this.workbook.getId(), sheetId: sheet.getSheetId(), row: selected.startRow, column: selected.startColumn } : null
+  }
+
+  dependencyData(): Promise<DependencyData> {
+    const request = this.dependencyQueue.then(() => this.collectDependencies())
+    // The native facade returns a shared dependency-result command. Serialize requests across invalidations.
+    this.dependencyQueue = request.then(() => {}, () => {})
+    return request
+  }
+
+  observeCells(): import('../impact/engine').Frame {
+    this.assertActive()
+    const snapshot = this.workbook.save()
+    const cells = new Map<string, import('../impact/engine').Observation>()
+    for (const sheetId of snapshot.sheetOrder) {
+      const sheet = this.workbook.getSheetBySheetId(sheetId)!
+      const grid: NonNullable<IWorksheetData['cellData']> = snapshot.sheets[sheetId].cellData ?? {}
+      for (const r of Object.keys(grid)) {
+        const rowData = grid[Number(r)]
+        for (const [c, stored] of Object.entries(rowData)) {
+          if (!stored || (stored.v == null && !stored.f && !stored.si && !stored.p)) continue
+          if (cells.size >= 10000) throw new Error('Impact comparison supports up to 10,000 populated cells.')
+          const position = { workbookId: snapshot.id, sheetId, row: Number(r), column: Number(c) }
+          const range = sheet.getRange(position.row, position.column)
+          const address = range.getA1Notation()
+          const id = referenceId(snapshot.id, cellRange(position))
+          const value = range.getRawValue() ?? null
+          cells.set(id, Object.freeze({ ...position, address, id, sheetName: sheet.getSheetName(), formula: range.getFormula(),
+            value, display: range.getDisplayValue(), error: Boolean(range.getFormula()) && typeof value === 'string' && /^#(?:DIV\/0!|REF!|VALUE!|N\/A|NAME\?|NUM!|NULL!|SPILL!|CALC!|CYCLE!)$/.test(value) }))
+        }
+      }
+    }
+    return cells
+  }
+
+  private async collectDependencies(): Promise<DependencyData> {
+    await this.settled()
+    const version = this.dependencyVersion
+    const workbook = this.workbook.save()
+    const sheets = workbook.sheetOrder.map(id => {
+      const { name, rowCount, columnCount } = workbook.sheets[id]
+      if (!name || !rowCount || !columnCount) throw new Error('The SDK snapshot lacks sheet names or dimensions.')
+      return { id, name, rows: rowCount, columns: columnCount }
+    })
+    const formulas: DependencyData['formulas'] = []
+    let populated = 0
+    for (const sheetId of workbook.sheetOrder) {
+      const sheet = this.workbook.getSheetBySheetId(sheetId)!
+      const grid: NonNullable<IWorksheetData['cellData']> = workbook.sheets[sheetId].cellData ?? {}
+      for (const row of Object.keys(grid)) {
+        const cells = grid[Number(row)]
+        for (const column of Object.keys(cells)) {
+          const cell = cells[Number(column)]
+          if (++populated > 100_000) throw new Error('Dependency analysis is limited to 100,000 populated cells.')
+          if (cell?.f || cell?.si) {
+            if (formulas.length >= 2000) throw new Error('Dependency analysis is limited to 2,000 formulas.')
+            const formula = sheet.getRange(Number(row), Number(column)).getFormula()
+            formulas.push({ workbookId: workbook.id, sheetId, row: Number(row), column: Number(column), formula, references: [], available: false })
+          }
+        }
+      }
+    }
+    const signature = JSON.stringify([workbook.id, sheets, formulas.map(({ sheetId, row, column, formula }) => [sheetId, row, column, formula])])
+    if (this.dependencyCache?.signature === signature) return this.dependencyCache.data
+    const trees = await this.runtime.univerAPI.getFormula().getAllDependencyTrees(10_000)
+    this.assertActive()
+    if (version !== this.dependencyVersion) throw new Error('Workbook changed during analysis. Select the cell again to retry.')
+    const byCell = new Map(trees.filter(tree => tree.unitId === workbook.id).map(tree => [
+      referenceId(workbook.id, cellRange({ workbookId: workbook.id, sheetId: tree.subUnitId, row: tree.row, column: tree.column })), tree,
+    ]))
+    for (const formula of formulas) {
+      const tree = byCell.get(referenceId(workbook.id, cellRange(formula)))
+      formula.available = tree !== undefined
+      formula.references = (tree?.rangeList ?? []).map(reference => ({
+        sheetId: reference.unitId === workbook.id ? reference.sheetId : 'external:' + reference.unitId,
+        startRow: reference.range.startRow, endRow: reference.range.endRow,
+        startColumn: reference.range.startColumn, endColumn: reference.range.endColumn,
+      }))
+    }
+    const data = { workbookId: workbook.id, sheets, formulas }
+    this.dependencyCache = { signature, data }
+    return data
   }
 
   dispose(): void {

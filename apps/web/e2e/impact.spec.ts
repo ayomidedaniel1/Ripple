@@ -1,0 +1,28 @@
+import { expect, test } from '@playwright/test'
+test('CAC edit traces observed profit and undo restores the opening baseline', async ({page}) => {
+  await page.goto('/demo')
+  const inspector = page.getByRole('region',{name:'Impact Inspector'})
+  await expect(inspector).toContainText('Matches opening baseline')
+  await page.evaluate(() => window.rippleEditor!.setValue({sheetId:'inputs',address:'B4'},150))
+  const profit = inspector.getByRole('article',{name:'Financials!B8'})
+  await expect(profit).toContainText('Baseline ($5,000.00) → Current ($8,000.00)')
+  await expect(profit).toContainText('-60%')
+  await profit.getByRole('button',{name:/Cost Inputs!B4/}).click()
+  await expect(page.locator('.react-flow__edge-path[style*="stroke-width: 3"]')).toHaveCount(4)
+  await page.screenshot({path:'../../docs/evidence/prompt-07/impact-desktop.png',fullPage:true})
+  await page.evaluate(() => window.rippleEditor!.undo())
+  await expect(inspector).toContainText('Matches opening baseline')
+  await page.evaluate(() => window.rippleEditor!.redo())
+  await expect(profit).toContainText('($8,000.00)')
+  await page.evaluate(async () => {
+    const editor = window.rippleEditor!
+    await Promise.all([165,180].map(value => editor.setValue({sheetId:'inputs',address:'B4'},value)))
+    await editor.setValue({sheetId:'inputs',address:'D22'},'=1/0')
+  })
+  await expect(profit).toContainText('($11,000.00)')
+  await expect(inspector.getByRole('article',{name:'Cost Inputs!D22'})).toContainText('#DIV/0!')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.setViewportSize({width:390,height:844})
+  await expect(profit).toHaveCSS('animation-name','none')
+  await page.screenshot({path:'../../docs/evidence/prompt-07/impact-mobile.png',fullPage:true})
+})

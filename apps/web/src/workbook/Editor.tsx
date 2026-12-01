@@ -5,6 +5,10 @@ import { createDemoWorkbook, metrics } from './demo'
 import type { Project, Revision } from '../projects-api'
 import { Link } from '@tanstack/react-router'
 import { useProjectSave } from './useProjectSave'
+import { Explorer } from '../dependencies/Explorer'
+import { Inspector } from '../impact/Inspector'
+import type { ImpactTrace } from '../impact/Inspector'
+import type { Frame } from '../impact/engine'
 
 declare global {
   interface Window { rippleEditor?: WorkbookAdapter }
@@ -22,21 +26,30 @@ export function Editor({ saved }: { saved?: { project: Project; revision: Revisi
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<CellObservation | null>(null)
-  const [values, setValues] = useState<Array<CellObservation>>([])
+  const [values, setValues] = useState<Array<CellObservation | null>>([])
+  const [editor, setEditor] = useState<WorkbookAdapter | null>(null)
+  const [baseline, setBaseline] = useState<Frame | null>(null)
+  const [impactError, setImpactError] = useState('')
+  const [trace, setTrace] = useState<ImpactTrace | null>(null)
 
   useEffect(() => {
+    initialized.current = false
+    setBaseline(null)
+    setTrace(null)
+    setImpactError('')
     let cancelled = false
     let instance: WorkbookAdapter | undefined
     let unsubscribe: (() => void) | undefined
+    let openingTimeout: number | undefined
     let revision = 0
     async function refresh() {
       const token = ++revision
       try {
         await instance?.settled()
-        if (cancelled || token !== revision || !instance) return
+        if (cancelled || token !== revision || !instance || !initialized.current) return
         const selection = instance.getSelected()
         setSelected(selection ? instance.read(selection) : null)
-        setValues(metrics.map(metric => instance!.read(metric)))
+        setValues(metrics.map(metric => instance!.hasSheet(metric.sheetId) ? instance!.read(metric) : null))
         setReady(true)
         setStatus('Calculated')
       } catch (cause) {
@@ -52,19 +65,40 @@ export function Editor({ saved }: { saved?: { project: Project; revision: Revisi
       try {
         instance = new WorkbookAdapter(container, initialWorkbook.current)
         adapter.current = instance
+        setEditor(instance)
         if (import.meta.env.DEV) window.rippleEditor = instance
         unsubscribe = instance.subscribe(event => {
           if (event.kind === 'edit' && !event.calculationWrite && initialized.current) generation.current++
           if (event.kind === 'edit' || event.kind === 'start') setStatus('Calculating…')
           void refresh()
         })
-        void instance.settled().then(() => {
-          if (!cancelled) { initialized.current = true; instance?.select(metrics[0]); void refresh() }
+        // The SDK can report an idle session before forced opening calculation starts.
+        let stopOpeningWait: (() => void) | undefined
+        const hasFormulas = Object.values(initialWorkbook.current.sheets ?? {}).some(sheet =>
+          Object.values(sheet.cellData ?? {}).some(row => Object.values(row).some(cell =>
+            cell && typeof cell === 'object' && ('f' in cell || 'si' in cell))))
+        const openingApplied = !hasFormulas ? Promise.resolve() : new Promise<void>(resolve => {
+          stopOpeningWait = instance!.subscribe(event => {
+            if (event.kind === 'applied') { stopOpeningWait?.(); resolve() }
+          })
+        })
+        openingTimeout = window.setTimeout(() => {
+          if (!cancelled && !initialized.current) setError('Opening calculation did not finish. Reload the workbook to retry.')
+        }, 15000)
+        void openingApplied.then(() => instance?.settled()).then(() => {
+          clearTimeout(openingTimeout)
+          if (!cancelled && instance) {
+            try { setBaseline(instance.observeCells()) } catch (cause) { setImpactError(String(cause)) }
+            initialized.current = true
+            if (instance.hasSheet(metrics[0].sheetId)) instance.select(metrics[0])
+            void refresh()
+          }
         }).catch(cause => { if (!cancelled) setError(String(cause)) })
       } catch (cause) { container.remove(); setError(String(cause)) }
     })
     return () => {
       cancelled = true
+      clearTimeout(openingTimeout)
       unsubscribe?.()
       instance?.dispose()
       if (window.rippleEditor === instance) delete window.rippleEditor
@@ -90,13 +124,18 @@ export function Editor({ saved }: { saved?: { project: Project; revision: Revisi
     </div>}
     {error && <div role="alert" className="workbook-error">{error}<button onClick={() => { setError(''); setReady(false); setAttempt(value => value + 1) }}>Reload demo</button></div>}
     <div className="workbook-layout">
-      <div className="workbook-host" ref={host} aria-label="Spreadsheet editor" />
+      <div className="workbook-host" ref={host} style={{visibility: ready ? 'visible' : 'hidden'}} aria-label="Spreadsheet editor" />
       <aside className="workbook-context">
+        <h2>Selected cell</h2>
+        <p data-testid="selection-context">{selected ? selected.sheetName + '!' + selected.address : 'Select a cell'}</p>
+        {selected && <><pre className="selected-formula">{selected.formula || 'Literal cell'}</pre><p>{selected.display}</p></>}
         <h2>Model outputs</h2><p>Edit CAC in Cost Inputs!B4.</p>
         <dl>{metrics.map((metric, index) => <div key={metric.label}>
-          <dt><button onClick={() => adapter.current?.select(metric)} disabled={!ready}>{metric.label}</button></dt>
+          <dt><button onClick={() => adapter.current?.select(metric)} disabled={!ready || !values[index]}>{metric.label}</button></dt>
           <dd data-testid={'metric-' + metric.label}>{status === 'Calculating…' ? 'Calculating…' : values[index]?.display || '—'}</dd>
         </div>)}</dl>
+        {editor && baseline && <Inspector adapter={editor} baseline={baseline} onTrace={setTrace} />}
+        {impactError && <p role="alert">{impactError}</p>}
         {import.meta.env.DEV && <div className="diagnostics">
           <h2>Developer diagnostics</h2>
           <p data-testid="selected-address">{selected ? selected.sheetName + '!' + selected.address : 'Select a cell'}</p>
@@ -104,6 +143,7 @@ export function Editor({ saved }: { saved?: { project: Project; revision: Revisi
           <p data-testid="selected-value">Value {String(selected?.value ?? 'empty')}</p>
         </div>}
       </aside>
+      {editor && <Explorer key={attempt} adapter={editor} trace={trace} />}
     </div>
   </section>
 }

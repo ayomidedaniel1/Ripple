@@ -1,4 +1,79 @@
-# Ripple status · 2026-11-19
+# Ripple status · 2026-12-01
+
+## Gates 01–08 and implementation plan for review
+
+| Prompt | Gate assessment | Evidence and outstanding work |
+| --- | --- | --- |
+| 01 Feasibility | Passed | FEASIBILITY.md distinguishes public APIs, unknowns and license boundaries for the pinned OSS preset. |
+| 02 Design | Passed | DESIGN.md records both inspected references, captured screenshots and the original workspace specification. |
+| 03 Foundation | Previously passed; local reproduction open | Recorded browser-to-Java health check and builds passed. The latest manual check found the API offline. The active Java is 17 and the build targets 21. |
+| 04 Native editor | Passed in recorded browser tests | Native CAC edits, cross-sheet recalculation, undo/redo, snapshot restore and route remount were exercised. |
+| 05 Persistence | Previously passed with native PostgreSQL; current regression check open | Save/reload, CAS conflicts and validation passed before the scenario migration. ProjectPersistenceTest still expects the latest Flyway version to be 1, while this branch adds V2. |
+| 06 Dependencies | Passed for documented subset | Browser tests exercised real SDK ranges, copied references, navigation and cycles. All 33 dependency unit cases passed again in this audit. |
+| 07 Impact | Passed for tested calculation paths | Browser evidence covers CAC, observed profit, rapid edits, graph highlighting and undo. All four impact unit tests passed again in this audit. |
+| 08 Scenarios | Incomplete | The manual gate audit below found no scenario controls. The controller, service and migration are draft implementation. Isolation, persistence and conflicts await end-to-end proof. |
+
+Current audit commands: `pnpm.cmd typecheck` and `pnpm.cmd test` both passed (42 tests). Browser and database results above are identified by their original runs.
+
+**Proposed implementation order**
+
+1. Restore a working JDK 21 and start the API with an isolated PostgreSQL database. Verify the frontend health request, migrate both an empty database and a V1 database containing a saved project, and replace the obsolete V1-only assertion with checks for both migrations. Run the revision suite and reopen an existing project. Record separate native PostgreSQL and Testcontainers results.
+2. Exercise the draft scenario service through real HTTP requests. Assert project-scoped lookups, valid snapshots, blank-name rejection, stale scenario version conflicts and competing writes. Applying must atomically create one child revision and retain the originating scenario ID through its applied revision link. Applying against an older project head must return 409 with the draft intact. Export OpenAPI from the running service and regenerate the TypeScript client contracts.
+3. Add the scenario switcher to the saved project editor. Branch from a persisted revision, recreate Univer from a detached scenario snapshot and compare against the immutable base after calculation settles. Wire rename, save, refresh, discard confirmation and explicit apply. On conflict, preserve local edits and offer a way to inspect the server version.
+4. Run two browser journeys from a persisted CAC of 120. Change it to 150, save the scenario and refresh. Verify baseline profit −5,000 and scenario profit −8,000, then discard and reopen the original. Repeat with apply, reopen the new revision, verify −8,000 and read the parent revision to confirm it still yields −5,000. Use two tabs to demonstrate a 409 and preserved edits. Publish results and a five-to-ten-minute Java concurrency exercise before marking 08 passed.
+
+## Prompt 08 gate audit — not passed
+
+Manual browser verification on 2026-12-01 used Playwright MCP against Vite on port 5188. Opened the demo and waited for real Univer profit of ($5,000.00). Inspected the available controls, navigated to Projects and reopened the demo. The editor has zero scenario branch/discard/apply controls and no scenario switcher. Projects cannot load saved projects because the Java API is unavailable. HTTP health on localhost:8080 returned no response. The prior portable Java 21 executable also failed to run.
+
+ScenarioController.java, ScenarioService.java and V2__scenarios.sql exist as untracked draft files. Frontend scenario integration, generated OpenAPI scenario contracts and scenario tests are absent. Draft endpoints have not been verified against PostgreSQL. Baseline isolation across refresh/discard/apply, real scenario persistence and conflict behavior therefore remain unproven. The Prompt 08 implementation is incomplete and its gate must remain open.
+
+Evidence is saved locally under docs/evidence/prompt-08/gate-demo.png and gate-projects.png. No scenario lifecycle success is claimed. Next actions are to finish the scenario editor/switcher and baseline isolation, restore a working Java toolchain, generate contracts, and execute the requested database and browser lifecycle/conflict tests. The audit's temporary Vite server was stopped afterward.
+
+## Prompt 07 — Change impact
+
+The Impact Inspector captures detached cell observations after the opening calculation applies. Subsequent edits, calculation starts and applied events invalidate pending publications immediately. After a 100 ms debounce, the inspector waits for the adapter's applied-result check and compares cells by workbook, sheet and coordinate. The union of opening and current coordinates includes additions, deletions, independent inputs and formula-only edits. Undo can return the entire comparison to its opening state. A new editor session establishes a new baseline.
+
+Each row shows formatted opening/current values. Numeric differences use current minus opening, with percentage relative to the magnitude of a nonzero opening value. Formula text is retained for replacements and errors. The SDK's error-looking formula results are displayed verbatim. A formula returning literal error-looking text can look identical. Graph paths come from the existing bounded dependency index. Show path highlights a possible connection from a changed source to an observed change.
+
+Comparison currently reads up to 10,000 populated value/formula cells, displays the first 100 differences and searches from up to 32 changed input or formula-definition cells. Addresses refer to sheet coordinates across structural edits. One bounded path can be shown per changed cell. Formatting-only changes are outside this comparison. Storage, OpenAPI and generated clients require no changes. The Java learning exercise in README covers immutable records, shallow copies and publication version checks.
+
+Verification used the pinned Univer 1.5.2 preset and native Edge. The official documentation MCP now serves 1.6.2. The installed source and browser behavior govern this implementation. The opening test exposed an idle result before the initial forced calculation had started. Capturing after the first applied event fixed the false blank baseline. The new E2E observed profit −5,000 → −8,000, four highlighted dependency edges, Undo back to baseline, Redo, rapid edits to −11,000 and a separate division-by-zero cell. Desktop/mobile evidence is in docs/evidence/prompt-07. Vitest passed all 42 tests. API regression tests were outside this browser-only change.
+
+Next milestone is Prompt 08, “Isolated scenario playground, backend versioning”, in PROMPTS.md.
+
+Commands included `pnpm.cmd test`, `pnpm.cmd build` (strict TypeScript and Vite), and `pnpm.cmd --filter @ripple/web test:e2e workbook.spec.ts dependencies.spec.ts impact.spec.ts` on a temporary local port. Five of the six browser cases passed together. The public dependency fixture removed a demo sheet, which disabled the editor after a metric read failed. Missing metric sheets are now handled and that sixth case passed on a targeted rerun. Native PostgreSQL persistence tests were not rerun.
+
+## Prompt 06 - Bounded Dependency Explorer
+
+Implemented a typed index from actual Univer 1.5.2 workbook formulas and public getAllDependencyTrees rangeList results. FRange.getFormula resolves copied/shared formula offsets. Canonical IDs contain workbookId/sheetId/address. Map/Set adjacency deduplicates references and preserves rectangles as grouped nodes. Coverage reasons distinguish checked static formulas from dynamic, named, external, spilled, invalid or unresolved dependencies. Any incomplete formula produces a workbook-wide warning.
+
+React Flow 12.10.0 provides Inputs/Dependents views, zoom/fit, path highlighting, click-to-select with native keyboard handoff, full reference/formula lists, selected-cell context and inspectable node identity. Loading, empty, error and retry states are real. Views cap at 60 nodes, 120 edges and four steps. Analysis caps at 100,000 populated cells, 2,000 formulas and 20,000 references. Reads debounce 180 ms, serialize SDK queries, reject stale results and cache unchanged formula/sheet signatures. Formula changes trigger a full bounded rebuild. There is no per-formula incremental rebuild or latency benchmark claim.
+
+| Verification | Observed result |
+| --- | --- |
+| Official docs and installed source/types | Formula facade documentation identifies v1.5.2. Public full-tree ranges are adequate for this static subset. Inspected exported declarations and ESM. React Flow component/accessibility documentation links opened successfully. No private engine services or commercial Univer dependencies added. |
+| pnpm.cmd typecheck | Strict TypeScript passed, including adapter, index and browser tests. |
+| pnpm.cmd test | 38 tests passed. 33 dependency cases cover static syntax, mixed/absolute refs, quoted/escaped sheets, rectangles, duplicates, cycles, unsupported functions/names/spills/external/3D refs, bounds and graph caps. |
+| pnpm.cmd build | Production build passed. Existing SDK chunk warning remains, editor chunk about 6.75 MB before gzip. |
+| API_PORT=8081, E2E_PORT=5176, pnpm.cmd --filter @ripple/web test:e2e | Eight Edge browser tests passed against the real editor and native PostgreSQL-backed Java API. Two new dependency tests cover real source edits/undo, paths, keyboard selection, quoted rectangles, native copy/paste offsets, cycles and incomplete INDIRECT. All six previous workbook/persistence cases passed. |
+| Visual evidence | Reviewed desktop and 390px screenshots under docs/evidence/prompt-06. The reference list provides readable navigation when a large graph scales down. No horizontal page overflow. |
+| Final resize regression | Both dependency browser tests passed again after the fit correction. A deterministic bounding-box assertion verifies every displayed node fits horizontally inside the 390px graph before the screenshot. |
+| git diff --check | Passed, with existing Windows line-ending notices. |
+
+**Bugs found and fixed during verification.** Explicit React Flow node dimensions prevent nodes becoming hidden after hover state updates. Native undo can move selection, so the graph test explicitly returns to its investigation target before checking restored edges. Save/reopen exposed Univer restoring a remembered selection without emitting SelectionChanged. The adapter now publishes selection after its own select calls and observes active-sheet changes. Editor readiness waits for its initial selection setup. Graph resize fitting uses container dimensions directly.
+
+**Limits and unverified paths.** INDIRECT, OFFSET, dynamic arrays, volatile functions, names, external workbooks, structured/3D references and spills remain incomplete. Cycle reporting covers the displayed view. Range membership can consume traversal depth. DOM focus targets this SDK version's native grid canvas, so cross-browser behavior and upgrades need retesting. Long-session profiling, medium-workbook latency and full screen-reader auditing remain unverified. SDK snapshot/query costs precede some application caps. Highlighted paths express possible dependencies. No impact comparison or scenario feature was implemented.
+
+**Environment and tools.** Reused the approved isolated native PostgreSQL setup on port 55432, with a temporary API on 8081 and Vite on 5176. Both temporary servers were stopped after verification. The existing native database remains running. No Java source/schema/OpenAPI changes and no Gradle tests rerun in this frontend milestone. Used Playwright test runner, Playwright MCP and screenshot inspection, existing Impeccable craft guidance and the React quality checklist. Documentation MCP remains unavailable. New limits documentation and screenshots remain under the existing user-ignored docs directory. Existing tracked documentation is updated.
+
+The [coverage specification](docs/LIMITATIONS.md), [SDK notes](docs/FEASIBILITY.md), [architecture](docs/ARCHITECTURE.md) and [README learning exercise](README.md#java-learning-notes-for-dependency-indexing) describe the implementation. The Java exercise maps the actual TypeScript adjacency Map/Set to HashMap/HashSet and follows the unchanged save request through controller/service/repositories/PostgreSQL. It adds no backend graph scope.
+
+**Exact next prompt - Prompt 07, Accurate change impact engine and explainable diffs:**
+
+> Inspect existing graph, Univer recalculation events and current tests. Implement a change impact engine that captures immutable baseline values/formulas, observes real workbook edits, waits until the relevant calculations settle, compares before/after results, and traces affected paths. Support batching, cancellation/version checks for rapid edits, deduplication, rollback, and changed cells that have no formula dependents. Distinguish 'may depend on' from 'value actually changed'. Use actual recalculated values, not arithmetic reimplemented in JS or Java.
+>
+> Expose an Impact Inspector with before/after values, absolute/percentage differences where numerically valid, cell addresses, explanation based on dependency paths, formula error details and graph highlighting. Good copy and polished motion, with reduced-motion fallback. Add tests for rapid edits, async/stale results, no-op edits, negative numbers, zero denominators, errors, and undo/redo. Use a real Univer E2E: modify CAC, confirm dependent profit change and graph highlight, then undo and see baseline restored. Update STATUS.md and any API implications. Java learning: explain immutable snapshots/version counters and the analogous Java patterns; short exercise. STOP.
 
 ## Prompt 05 · Real project and revision persistence
 

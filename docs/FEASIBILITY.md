@@ -2,6 +2,12 @@
 
 **2026-11-19 · Prompt 01.** Yes at the level of published APIs. The first runtime gate is to edit one input in Sheets Core, read a recalculated value on another sheet, and recover its input range through the public facade. Until that works, the dependency explorer and impact inspector remain proposals.
 
+## Prompt 06 dependency verification
+
+Univer 1.5.2's public `FFormula.getAllDependencyTrees(10000)` is adequate for the implemented static subset. Ripple resolves inputs from each tree's `rangeList`, not its parent/child field names. The adapter scans actual sparse workbook formula locations, calls `FRange.getFormula()` for copied/shared formulas, and serializes dependency queries. No private engine services or custom reference resolver are used.
+
+Real Edge browser tests verify quoted cross-sheet rectangles, mixed-reference native copy/paste (copied A20 becomes A21, result 3), edited formula inputs, undo refresh, native graph navigation and cycle detection. Syntax/index unit tests cover duplicates, escaped sheet-name quotes, bounds and explicit partial coverage. This does not establish support for dynamic/named/external/spilled references. See [implemented coverage, source references and performance limits](LIMITATIONS.md) and [browser assertions](../apps/web/e2e/dependencies.spec.ts). `scrollToCell` is public; restoring browser focus currently depends on the native grid canvas DOM and must be retested on upgrades.
+
 ## Version and license boundary
 
 Ripple uses the published npm distribution of the official Univer Sheets Web SDK. Both entry packages are pinned to 1.5.2 in apps/web/package.json and pnpm-lock.yaml. The formula engine and sheets plugins resolve to 1.5.2. All four package repository fields point to dream-num/univer. The owner's fork is reserved for future upstream contributions. [Official upstream](https://github.com/dream-num/univer) · [Contribution fork](https://github.com/ayomidedaniel1/univer)

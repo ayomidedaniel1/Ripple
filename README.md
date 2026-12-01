@@ -6,7 +6,22 @@ Ripple is an interactive spreadsheet debugger and scenario explorer built with t
 
 > **Persistence milestone.** Open Projects → Open demo, edit the acquisition model and choose Save revision. Saved projects reopen through the Java API and PostgreSQL with formulas and formatting intact. Saves retain immutable history and reject a stale expected revision.
 
+The Dependency Explorer now reads real SDK dependency ranges. Open the demo, select CAC or Profit, switch Inputs / Dependents, hover a node to highlight its path, and click a node or reference-list address to select it in Univer. Tab and Enter work on the reference list. Arrow keys then continue in the native grid. Zoom and Fit controls handle larger views. Selected node identity exposes the workbook/sheet/address identifier.
+
+Coverage is conservative. Static A1 references, mixed/absolute references, quoted sheets and rectangles are checked. Unknown or dynamic formulas produce an incomplete-analysis warning. Views are bounded and ranges stay grouped. See [coverage and limits](docs/LIMITATIONS.md) for the exact grammar, caps and tests. Path highlighting describes possible dependencies. Impact diffs and scenarios await their own milestones.
+
 ## The problem
+
+Open the demo and change Cost Inputs!B4 from 120 to 150. The Impact Inspector compares the current workbook with the values and formulas captured after its opening calculation. Financials!B8 moves from ($5,000.00) to ($8,000.00), a difference of −3,000 or −60% of the opening magnitude. Choose **Show path** on the profit row to follow the possible dependency through acquisition spend. Native Undo restores the opening values. Reopening a workbook establishes a fresh baseline.
+
+### Java learning exercise for impact comparison
+
+In `apps/web/src/impact/engine.ts`, each observation contains detached primitive fields. The baseline keeps those fields while later SDK reads create new observations. A Java equivalent is a record containing immutable fields, stored in a `Map.copyOf` snapshot. Copying a map alone still shares any mutable objects inside it.
+
+The inspector increments a version as soon as a new edit arrives. Each asynchronous comparison carries the version it started with and checks it before publishing. A Java worker could capture `long token = version.incrementAndGet()` from an `AtomicLong`, then check `version.get() == token` on a serialized publication thread. This local counter identifies pending UI work. The Java save request still goes through ProjectController, ProjectService and the revision repository to PostgreSQL.
+
+**Five-minute exercise.** In JShell, make a record `Observation(double profit)`, put an observation of −5000 into a HashMap, and use `Map.copyOf` to capture it. Replace the live entry with −8000 and print both maps. Then increment an AtomicLong twice and check which of the two returned tokens equals its current value. Compare with the stale-read test in `apps/web/src/impact/engine.test.ts`.
+
 Complex workbooks show calculated numbers without making the *chain of causality* easy to inspect. When a business assumption changes, users struggle to see which other cells changed, whether a formula is broken, and what would happen if they try another assumption. Traditional formula-auditing tools are useful, but full-workbook impact analysis and clear scenario comparisons are awkward.
 
 ## Product promise
@@ -154,7 +169,18 @@ Expect HTTP 201, revisionNumber 0 and a null headRevisionId. Open it from Projec
 
 **Ten-minute exercise.** Read [HealthControllerTest](apps/api/src/test/java/dev/ripple/HealthControllerTest.java). Temporarily add a `service` field with value `ripple-api` to the record, adjust the controller and test expectation, then run the Gradle test and curl commands above. Compare the JSON keys with the record components. Revert your exercise changes when finished.
 
+### Java learning notes for dependency indexing
+
+The actual [DependencyIndex](apps/web/src/dependencies/index.ts) uses `Map<string, Set<string>>` to map a canonical input-range ID to unique consuming formula IDs. Java's equivalent is `Map<String, Set<String>>`, commonly backed by `HashMap` and `HashSet`. TypeScript uses `get`, `set` and `has`. Java uses `get`, `put` and `containsKey`, with `computeIfAbsent(id, key -> new HashSet<>()).add(consumer)` for the insert-or-create operation. Both versions use a visited set for traversal and an active-path set for cycle detection. Neither structure calculates formulas.
+
+**Files to read.** Follow `WorkbookAdapter.collectDependencies` into the index constructor, `neighborhood` and `hasCycle`, then compare the duplicate-edge and cycle tests in [index.test.ts](apps/web/src/dependencies/index.test.ts).
+
+**Request boundary.** Graph interaction stays in React → adapter → Univer → TypeScript index. No Java request is needed to explore an open workbook. Saving still follows ProjectController → ProjectService → repositories → PostgreSQL and returns an immutable revision DTO. Java persists snapshots without interpreting their formulas.
+
+**Five-minute exercise.** On paper or in a scratch Java file, create a `Map<String, Set<String>>` with A1 → B1 twice, then B1 → A1. Check that A1 has one consumer. Explain why a visited set stops repeated traversal and why a second active-path set detects the cycle. Do not add a backend graph endpoint.
+
 ## Engineering principles
+
 - Verify installed Univer APIs before using them. SDK behavior is authoritative, not README promises.
 - Prefer integration tests proving actual spreadsheet calculations and persistence over UI mocks.
 - Use precise change explanations grounded in cell references and recorded values.

@@ -14,6 +14,12 @@ The first durable slice is **open the seed → edit an assumption → save a rev
 
 The verified implementation uses JDK 21, Spring Boot 3.5.16 and Gradle wrapper 8.14.3. JDK 21 is the project-approved fallback because this machine's system Java is 17 and no JDK 25 was installed. Verification used portable Temurin 21.0.13+9. [Spring Boot 3.5 requirements](https://docs.spring.io/spring-boot/3.5/system-requirements.html) · [Gradle JVM matrix](https://docs.gradle.org/current/userguide/compatibility.html)
 
+## Dependency indexing implemented in Prompt 06
+
+The workbook adapter exports detached typed dependency data derived from live formula cells and the public Univer 1.5.2 dependency facade. The TypeScript index owns canonical workbook/sheet/address IDs, deduplicated range-to-consumer adjacency, coverage reasons and bounded traversal. React Flow 12.10.0 renders this derived view. Neither Java persistence DTOs nor the PostgreSQL schema change for graph navigation.
+
+Selections and author edits debounce, await applied calculations, and invalidate stale query publication. Resolved dependencies cache against a formula/sheet signature. Formula changes rebuild the bounded index. Rectangle nodes preserve large-range structure. Dynamic expressions make analysis incomplete across the workbook, even outside the displayed neighborhood. [Exact bounds and evidence](LIMITATIONS.md) document the current conservative grammar and browser tests. Impact comparisons remain a separate milestone.
+
 ## Snapshot contract and proposed schema
 
 The wire envelope contains a Ripple schema version, exact Univer version and workbook object. Validate supported envelope version, required identifiers, sheet-order consistency, JSON shape and size before persistence or mounting. Bound request bytes before full parsing, and bound depth, sheets and populated cells. Set numeric limits from the seed size and measured restore costs, then test just below and above them. Return a readable unsupported-version error on reopen. Persist complete native resources and formatting with the workbook.
