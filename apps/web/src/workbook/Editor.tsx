@@ -9,21 +9,24 @@ import { Explorer } from '../dependencies/Explorer'
 import { Inspector } from '../impact/Inspector'
 import type { ImpactTrace } from '../impact/Inspector'
 import type { Frame } from '../impact/engine'
+import { Scenarios } from '../scenarios'
+import type { ScenarioSession } from '../scenarios'
 
 declare global {
   interface Window { rippleEditor?: WorkbookAdapter }
 }
 
-export function Editor({ saved }: { saved?: { project: Project; revision: Revision | null } }) {
+export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { saved?: { project: Project; revision: Revision | null }; scenario?: ScenarioSession; onScenarioOpen?: (session:ScenarioSession)=>void; onScenarioClose?:()=>void }) {
   const host = useRef<HTMLDivElement>(null)
   const adapter = useRef<WorkbookAdapter | null>(null)
-  const initialWorkbook = useRef(saved?.revision?.snapshot.workbook ?? createDemoWorkbook())
+  const initialWorkbook = useRef(scenario?.base.snapshot.workbook ?? saved?.revision?.snapshot.workbook ?? createDemoWorkbook())
   const generation = useRef(0)
   const initialized = useRef(false)
   const saving = useProjectSave(adapter, generation, saved?.project)
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState('Loading workbook…')
   const [ready, setReady] = useState(false)
+  const [scenarioBusy, setScenarioBusy] = useState(false)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<CellObservation | null>(null)
   const [values, setValues] = useState<Array<CellObservation | null>>([])
@@ -85,10 +88,12 @@ export function Editor({ saved }: { saved?: { project: Project; revision: Revisi
         openingTimeout = window.setTimeout(() => {
           if (!cancelled && !initialized.current) setError('Opening calculation did not finish. Reload the workbook to retry.')
         }, 15000)
-        void openingApplied.then(() => instance?.settled()).then(() => {
+        void openingApplied.then(() => instance?.settled()).then(async () => {
           clearTimeout(openingTimeout)
           if (!cancelled && instance) {
             try { setBaseline(instance.observeCells()) } catch (cause) { setImpactError(String(cause)) }
+            if (scenario) await instance.loadWorkbook(scenario.draft.snapshot)
+            if (cancelled) return
             initialized.current = true
             if (instance.hasSheet(metrics[0].sheetId)) instance.select(metrics[0])
             void refresh()
@@ -109,13 +114,14 @@ export function Editor({ saved }: { saved?: { project: Project; revision: Revisi
   return <section className="workbook-page">
     <div className="workbook-toolbar">
       <div><h1>{saving.project?.name ?? 'Acquisition & runway'}</h1><p>{status}</p></div>
-      <div className="workbook-actions">
+      {!scenario && <div className="workbook-actions">
         {!saving.nameLocked && <label className="project-name">Project name<input maxLength={120} value={saving.name} onChange={event => saving.setName(event.target.value)} /></label>}
         <span role="status" data-testid="save-status">{saving.busy ? 'Saving revision…' : saving.project?.headRevisionId ? 'Revision ' + saving.project.revisionNumber + ' saved' + (saving.dirty ? ' · Unsaved changes' : '') : 'Unsaved workbook'}</span>
         <button disabled={!ready || saving.busy || Boolean(saving.error) || !saving.name.trim()} onClick={saving.save}>Save revision</button>
         {saving.project?.headRevisionId && <Link to="/projects/$projectId" params={{ projectId: saving.project.id }}>Open saved project</Link>}
-      </div>
+      </div>}
     </div>
+    {ready && saved && onScenarioOpen && onScenarioClose && <Scenarios project={saved.project} editor={editor} active={scenario} onOpen={onScenarioOpen} onClose={onScenarioClose} onBusy={setScenarioBusy} />}
     {saving.error && <div role="alert" className="workbook-error"><p>{saving.error.message}</p><p>Your open workbook is retained. {saving.project?.headRevisionId ? 'Last saved revision ' + saving.project.revisionNumber + '.' : 'The first revision has not been confirmed.'}</p>
       {saving.conflict ? <><p>Review the latest saved workbook in a new tab, or save your edits as a new project.</p>
         <Link to="/projects/$projectId" params={{ projectId: saving.projectId }} target="_blank" rel="noopener">Review saved project</Link>
@@ -123,7 +129,7 @@ export function Editor({ saved }: { saved?: { project: Project; revision: Revisi
         : <button disabled={saving.busy} onClick={saving.save}>Retry save</button>}
     </div>}
     {error && <div role="alert" className="workbook-error">{error}<button onClick={() => { setError(''); setReady(false); setAttempt(value => value + 1) }}>Reload demo</button></div>}
-    <div className="workbook-layout">
+    <div className="workbook-layout" inert={scenarioBusy}>
       <div className="workbook-host" ref={host} style={{visibility: ready ? 'visible' : 'hidden'}} aria-label="Spreadsheet editor" />
       <aside className="workbook-context">
         <h2>Selected cell</h2>

@@ -184,12 +184,235 @@
         }
       }
     },
+    "/api/projects/{project}/scenarios": {
+      "get": {
+        "tags": [
+          "scenario-controller"
+        ],
+        "operationId": "list_1",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Scenario"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "scenario-controller"
+        ],
+        "operationId": "branch",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Branch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scenario"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project}/scenarios/{id}/save": {
+      "post": {
+        "tags": [
+          "scenario-controller"
+        ],
+        "operationId": "save",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Edit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scenario"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project}/scenarios/{id}/discard": {
+      "post": {
+        "tags": [
+          "scenario-controller"
+        ],
+        "operationId": "discard",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Expected"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scenario"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{project}/scenarios/{id}/apply": {
+      "post": {
+        "tags": [
+          "scenario-controller"
+        ],
+        "operationId": "apply",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Expected"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scenario"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}/revisions": {
       "post": {
         "tags": [
           "project-controller"
         ],
-        "operationId": "save",
+        "operationId": "save_1",
         "parameters": [
           {
             "name": "id",
@@ -275,12 +498,52 @@
         }
       }
     },
+    "/api/projects/{project}/scenarios/{id}": {
+      "get": {
+        "tags": [
+          "scenario-controller"
+        ],
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Draft"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{id}": {
       "get": {
         "tags": [
           "project-controller"
         ],
-        "operationId": "get",
+        "operationId": "get_1",
         "parameters": [
           {
             "name": "id",
@@ -545,11 +808,32 @@
           }
         }
       },
-      "SaveRevision": {
+      "Branch": {
         "required": [
-          "expectedRevisionId",
+          "baseRevisionId",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "baseRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
+      "Scenario": {
+        "required": [
+          "appliedRevisionId",
+          "baseRevisionId",
           "id",
-          "snapshot"
+          "name",
+          "status",
+          "version"
         ],
         "type": "object",
         "properties": {
@@ -557,10 +841,43 @@
             "type": "string",
             "format": "uuid"
           },
-          "expectedRevisionId": {
+          "baseRevisionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "appliedRevisionId": {
             "type": "string",
             "format": "uuid",
             "nullable": true
+          }
+        }
+      },
+      "Edit": {
+        "required": [
+          "name",
+          "snapshot",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
           },
           "snapshot": {
             "$ref": "#/components/schemas/Snapshot"
@@ -588,6 +905,40 @@
           "workbook": {
             "type": "object",
             "additionalProperties": true
+          }
+        }
+      },
+      "Expected": {
+        "required": [
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "SaveRevision": {
+        "required": [
+          "expectedRevisionId",
+          "id",
+          "snapshot"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedRevisionId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Snapshot"
           }
         }
       },
@@ -643,6 +994,21 @@
           },
           "hasMore": {
             "type": "boolean"
+          }
+        }
+      },
+      "Draft": {
+        "required": [
+          "scenario",
+          "snapshot"
+        ],
+        "type": "object",
+        "properties": {
+          "scenario": {
+            "$ref": "#/components/schemas/Scenario"
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Snapshot"
           }
         }
       },

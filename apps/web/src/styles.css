@@ -76,6 +76,11 @@
 .dependency-list code { white-space: pre-wrap; overflow-wrap: anywhere; color: #f6f4ed; }
 .dependency-list span { color: #b6bdb5; }
 .impact-panel { border-top: 1px solid #424842; padding-block: 20px; max-height: 32rem; overflow: auto; scrollbar-gutter: stable; }
+.scenario-controls { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:16px 24px; background:#f5f3ee; border-bottom:1px solid #737d73; }
+.scenario-controls label { display:grid; gap:4px; font-size:13px; }
+.scenario-controls input, .scenario-controls select, .scenario-controls button { padding:8px 12px; border:1px solid #737d73; border-radius:6px; background:white; min-height:40px; }
+.scenario-controls button:disabled { opacity:.5; }
+.scenario-controls [role=alertdialog] { padding:16px; border:2px solid #a63a0c; width:100%; }
 .impact-panel article { margin-top: 12px; border-left: 2px solid var(--color-accent); padding: 8px 12px; animation: impact-reveal 150ms ease-out; }
 .impact-panel article strong { font: 600 14px ui-monospace, monospace; }
 @keyframes impact-reveal { from { opacity: .55; transform: translateY(2px); } }

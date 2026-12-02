@@ -3,6 +3,7 @@ package dev.ripple.projects;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
 import java.util.List;
 import java.util.UUID;
@@ -16,7 +17,9 @@ public class ScenarioService {
     public record Branch(@NotNull UUID baseRevisionId,@NotBlank @Size(max=120) String name) {}
     public record Edit(@NotNull @PositiveOrZero Long version,@NotBlank @Size(max=120) String name,@Valid @NotNull ApiContracts.Snapshot snapshot) {}
     public record Expected(@NotNull @PositiveOrZero Long version) {}
-    public record Scenario(UUID id, UUID baseRevisionId, String name, long version, String status, UUID appliedRevisionId) {}
+    @Schema(requiredProperties={"id","baseRevisionId","name","version","status","appliedRevisionId"})
+    public record Scenario(UUID id, UUID baseRevisionId, String name, long version, String status, @Schema(nullable=true) UUID appliedRevisionId) {}
+    @Schema(requiredProperties={"scenario","snapshot"})
     public record Draft(Scenario scenario, ApiContracts.Snapshot snapshot) {}
 
     private final JdbcTemplate db;

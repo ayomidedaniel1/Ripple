@@ -179,6 +179,34 @@ The actual [DependencyIndex](apps/web/src/dependencies/index.ts) uses `Map<strin
 
 **Five-minute exercise.** On paper or in a scratch Java file, create a `Map<String, Set<String>>` with A1 → B1 twice, then B1 → A1. Check that A1 has one consumer. Explain why a visited set stops repeated traversal and why a second active-path set detects the cycle. Do not add a backend graph endpoint.
 
+## Saved scenarios (Prompt 08)
+
+Save the demo as a project and choose **Open saved project**, then **Branch saved revision**. The branch always starts from the persisted revision. Change CAC, inspect the baseline/current rows, rename the scenario and choose **Save scenario**. Refresh preserves the saved draft. **Discard scenario** asks for confirmation and returns to the unchanged project; **Apply scenario** creates a new immutable revision and retains the scenario's applied-revision link. Apply requires saved changes and an unchanged project head. A 409 preserves the open grid and provides a link to inspect the saved scenario in another tab; compare before reloading, since reload replaces local unsaved edits. This version does not merge conflicting drafts automatically.
+
+Scenario switching recreates the editor and loads detached snapshots. Inputs and calculation results remain in Univer 1.5.2. Java stores opaque, bounded snapshot JSON; it never recalculates formulas. Actions temporarily disable the grid to prevent editing during save/apply/discard. Saved drafts survive navigation; unsaved changes prompt on browser unload.
+
+### Java learning notes: scenario transactions and conflicts
+
+Read [ScenarioController](apps/api/src/main/java/dev/ripple/projects/ScenarioController.java), [ScenarioService](apps/api/src/main/java/dev/ripple/projects/ScenarioService.java), [V2 migration](apps/api/src/main/resources/db/migration/V2__scenarios.sql) and [ScenarioTest](apps/api/src/test/java/dev/ripple/ScenarioTest.java).
+
+A POST to `/api/projects/{projectId}/scenarios/{scenarioId}/apply` flows through controller validation into `ScenarioService.apply`. Its `@Transactional` boundary locks the scenario row using `SELECT FOR UPDATE`, checks its expected version and OPEN status, then calls `ProjectService.save`. That service uses the existing JPA repositories and project lock to require the base revision still be the current head. PostgreSQL inserts the revision and records the scenario's applied revision in one transaction. A conflict rolls back both changes. Scenario SQL uses Spring's injected `JdbcTemplate` directly; there is no separate scenario repository or JPA entity. This keeps the small set of explicit locking queries visible and shares the existing transaction manager.
+
+In Node this resembles an explicit transaction callback with parameterized SQL and row locks. Spring's proxy starts/commits the transaction around the public service call; throwing the runtime `ApiException` causes rollback. Java records are real immutable DTO objects, while TypeScript types disappear at runtime. `@Valid`, `@NotBlank`, `@PositiveOrZero` and `@NotNull` reject invalid HTTP bodies before mutation. A record containing a JSON tree is not deeply immutable; persisted revisions and detached SDK snapshots provide that isolation here.
+
+**Ten-minute conflict exercise.** On a disposable local project, replace the IDs and port in these PowerShell commands:
+
+```powershell
+$root = 'http://localhost:8081/api/projects/PROJECT_ID/scenarios'
+$draft = Invoke-RestMethod -Method Post -Uri $root -ContentType 'application/json' -Body '{"baseRevisionId":"REVISION_ID","name":"Concurrency exercise"}'
+curl.exe -i "$root/$($draft.id)"
+curl.exe -i -H 'Content-Type: application/json' --data-raw '{"version":99}' "$root/$($draft.id)/discard"
+# Expect 409. The scenario remains OPEN at version 0.
+curl.exe -i -H 'Content-Type: application/json' --data-raw '{"version":0}' "$root/$($draft.id)/discard"
+# Expect 200 and DISCARDED. Repeating version 0 returns 409.
+```
+
+Find the matching assertions in `ScenarioTest.lifecycleAndConflicts`, then explain why two concurrent saves using the same version produce one 200 and one 409. Run `apps/api/gradlew.bat -p apps/api test` with the native PostgreSQL test variables described above, or without `RIPPLE_TEST_JDBC_URL` when Docker is available for Testcontainers.
+
 ## Engineering principles
 
 - Verify installed Univer APIs before using them. SDK behavior is authoritative, not README promises.

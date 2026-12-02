@@ -14,7 +14,7 @@ export class ApiFailure extends Error {
   }
 }
 
-async function request<Response>(path: string, options?: RequestInit): Promise<Response> {
+export async function request<Response>(path: string, options?: RequestInit): Promise<Response> {
   const response = await fetch('/api' + path, { ...options, headers: { Accept: 'application/json', 'Content-Type': 'application/json' } })
   if (!response.ok) {
     const error: unknown = await response.json().catch(() => null)
