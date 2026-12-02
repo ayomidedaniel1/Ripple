@@ -109,3 +109,9 @@ Timing is a rehearsal target. A slow calculation keeps its pending state. The se
 - [ ] Test the thirty-second sequence using real seed values. Compare the pinned numbers against the corresponding cells before editing, after recalculation and after discard.
 - [ ] Capture empty, loading, unsaved, failed save and conflict states. Verify Retry retains edits and a conflict never claims success.
 - [ ] Measure rendered text/control contrast, inspect a chart through its table, and check a screen reader's settled summary. Repeat with reduced motion and confirm that every change remains identifiable.
+
+## Prompt 09 implemented canvas
+
+The canvas is a named section below the investigation workspace, reached from the Impact Canvas anchor. A paper surface separates outcomes from the dense dark inspector. At desktop widths metric/chart panels form a two-column grid; on phones they stack with 44px controls and bounded table scrolling. Source sheet/address, named baseline/current context and a visible comparison table remain adjacent to every visualization. The empty state leads with selecting and pinning an actual outcome. Layout save state is distinct from workbook save state.
+
+Move earlier/later buttons provide reorder without requiring drag gestures. Metric, bar and line views share one source contract. No visual value interpolation runs; charts render settled numbers immediately and new pins use a short opacity entrance, disabled for reduced motion. Existing application fonts and palette remain unchanged. The native workbook retains its own keyboard and scrolling behavior. The implementation does not seed placeholder charts or a prepopulated saved layout.

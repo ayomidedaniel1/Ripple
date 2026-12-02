@@ -87,6 +87,34 @@
 @media (prefers-reduced-motion: reduce) { .impact-panel article { animation: none; } }
 .dependency-identity { font-size: 12px; margin-block: 12px; overflow-wrap: anywhere; }
 .dependency-identity code { display: block; margin-block: 8px; }
+.canvas-jump { display: inline-block; margin: 8px 24px 16px; text-underline-offset: 4px; }
+.impact-canvas { padding: clamp(20px, 3vw, 48px); background: #f5f3ee; color: #172019; border-top: 1px solid #737d73; scroll-margin-top: 16px; }
+.canvas-heading, .canvas-card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.canvas-heading h2 { font-size: 28px; margin: 0; }
+.impact-canvas p { max-width: 72ch; }
+.canvas-actions, .canvas-composer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.canvas-composer { padding-block: 20px; border-block: 1px solid #d0d4cb; margin-block: 20px; }
+.canvas-composer p:last-child { flex-basis: 100%; margin: 0; color: #465348; }
+.impact-canvas button, .impact-canvas select { font: inherit; min-height: 44px; padding: 8px 12px; border: 1px solid #737d73; background: #fff; color: #172019; border-radius: 6px; }
+.impact-canvas button:hover:not(:disabled) { background: #e8ece2; }
+.impact-canvas button:disabled { color: #5c665d; background: #eeeee9; cursor: not-allowed; }
+.impact-canvas label { display: inline-flex; gap: 8px; align-items: center; }
+.canvas-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 24px; }
+.canvas-card { min-width: 0; padding: 24px; background: #fff; border: 1px solid #b4bcb0; border-radius: 12px; }
+.canvas-card h3 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.canvas-source { font-family: ui-monospace, monospace; font-size: 14px; overflow-wrap: anywhere; color: #465348; }
+.canvas-value { font-size: clamp(28px, 4vw, 44px); font-variant-numeric: tabular-nums; margin-block: 24px; overflow-wrap: anywhere; }
+.canvas-chart { width: 100%; height: 240px; margin-top: 24px; }
+.canvas-card figure { margin: 0; }
+.canvas-card figcaption, .canvas-note { font-size: 13px; color: #465348; line-height: 1.6; }
+.canvas-table { overflow: auto; margin-top: 20px; max-height: 320px; }
+.canvas-table table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.canvas-table caption { text-align: left; padding-bottom: 12px; font-weight: 600; }
+.canvas-table th, .canvas-table td { text-align: right; padding: 10px 8px; border-bottom: 1px solid #d0d4cb; }
+.canvas-table th:first-child { text-align: left; }
+.canvas-empty { padding: 24px 0; }
+.canvas-review { padding: 20px; border: 1px solid #737d73; margin-block: 16px; }
+@media (max-width: 600px) { .canvas-card { padding: 16px; } .canvas-heading { align-items: stretch; } .canvas-table { font-size: 13px; } }
 @media(max-width: 1000px) {
  .workbook-layout { grid-template-areas: "sheet" "context" "graph"; grid-template-columns: minmax(0, 1fr); }
  .workbook-host { height: 650px; }

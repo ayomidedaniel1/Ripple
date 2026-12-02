@@ -46,8 +46,8 @@ class ProjectPersistenceTest extends DatabaseTest {
     @Test
     void migrationCrudAndReopenPreserveSnapshotAndIdempotency() throws Exception {
         flyway.validate();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("2");
-        assertThat(flyway.info().applied()).hasSize(2);
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("3");
+        assertThat(flyway.info().applied()).hasSize(3);
         var project = project();
         var headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);

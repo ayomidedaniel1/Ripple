@@ -11,6 +11,7 @@ import type { ImpactTrace } from '../impact/Inspector'
 import type { Frame } from '../impact/engine'
 import { Scenarios } from '../scenarios'
 import type { ScenarioSession } from '../scenarios'
+import { ImpactCanvas } from '../canvas/ImpactCanvas'
 
 declare global {
   interface Window { rippleEditor?: WorkbookAdapter }
@@ -27,6 +28,7 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
   const [status, setStatus] = useState('Loading workbook…')
   const [ready, setReady] = useState(false)
   const [scenarioBusy, setScenarioBusy] = useState(false)
+  const [canvasDirty, setCanvasDirty] = useState(false)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<CellObservation | null>(null)
   const [values, setValues] = useState<Array<CellObservation | null>>([])
@@ -121,7 +123,8 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
         {saving.project?.headRevisionId && <Link to="/projects/$projectId" params={{ projectId: saving.project.id }}>Open saved project</Link>}
       </div>}
     </div>
-    {ready && saved && onScenarioOpen && onScenarioClose && <Scenarios project={saved.project} editor={editor} active={scenario} onOpen={onScenarioOpen} onClose={onScenarioClose} onBusy={setScenarioBusy} />}
+    {ready && <a className="canvas-jump" href="#impact-canvas">Impact Canvas</a>}
+    {ready && saved && onScenarioOpen && onScenarioClose && <Scenarios project={saved.project} editor={editor} active={scenario} onOpen={onScenarioOpen} onClose={onScenarioClose} onBusy={setScenarioBusy} blocked={canvasDirty} />}
     {saving.error && <div role="alert" className="workbook-error"><p>{saving.error.message}</p><p>Your open workbook is retained. {saving.project?.headRevisionId ? 'Last saved revision ' + saving.project.revisionNumber + '.' : 'The first revision has not been confirmed.'}</p>
       {saving.conflict ? <><p>Review the latest saved workbook in a new tab, or save your edits as a new project.</p>
         <Link to="/projects/$projectId" params={{ projectId: saving.projectId }} target="_blank" rel="noopener">Review saved project</Link>
@@ -151,5 +154,8 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
       </aside>
       {editor && <Explorer key={attempt} adapter={editor} trace={trace} />}
     </div>
+    {ready && editor && baseline && <ImpactCanvas adapter={editor} baseline={baseline} projectId={saving.project?.id}
+      baselineLabel={scenario ? 'Baseline revision ' + scenario.base.revisionNumber : saved?.revision ? 'Baseline revision ' + saved.revision.revisionNumber : 'Opening demo baseline'}
+      currentLabel={scenario ? 'Scenario: ' + scenario.draft.scenario.name : 'Current workbook'} onDirty={setCanvasDirty} />}
   </section>
 }

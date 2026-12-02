@@ -139,6 +139,14 @@ export class WorkbookAdapter {
     return Boolean(this.workbook.getSheetBySheetId(id))
   }
 
+  workbookId(): string { this.assertActive(); return this.workbook.getId() }
+
+  sheetDimensions(id: string): { rows: number; columns: number } | null {
+    this.assertActive()
+    const sheet = this.workbook.getSheetBySheetId(id)
+    return sheet ? { rows: sheet.getMaxRows(), columns: sheet.getMaxColumns() } : null
+  }
+
   async setValue(reference: CellReference, value: CellValue): Promise<void> {
     this.assertActive()
     const sheet = this.workbook.getSheetBySheetId(reference.sheetId)

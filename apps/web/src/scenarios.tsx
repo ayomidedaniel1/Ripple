@@ -14,8 +14,8 @@ export async function getDraft(path: string, signal?: AbortSignal): Promise<Draf
  return { ...data, snapshot: parseSnapshot(data.snapshot) }
 }
 export interface ScenarioSession { draft: Draft; base: Revision }
-export function Scenarios({ project, editor, onOpen, onClose, active, onBusy }: {
- project: Project; editor: WorkbookAdapter | null; active?: ScenarioSession;
+export function Scenarios({ project, editor, onOpen, onClose, active, onBusy, blocked = false }: {
+ blocked?: boolean; project: Project; editor: WorkbookAdapter | null; active?: ScenarioSession;
  onOpen: (session: ScenarioSession) => void; onClose: () => void; onBusy: (busy: boolean) => void
 }) {
  const root = '/projects/' + project.id + '/scenarios'
@@ -72,19 +72,20 @@ export function Scenarios({ project, editor, onOpen, onClose, active, onBusy }: 
  }
  const [openError,setOpenError] = useState('')
  return <section className="scenario-controls" aria-label="Scenarios">
-   <label>Scenario <select value={active?.draft.scenario.id ?? ''} disabled={dirty || action.isPending} onChange={e=>void open(e.target.value)}>
+   {blocked && <p>Save the canvas layout before switching, applying or discarding a scenario.</p>}
+   <label>Scenario <select value={active?.draft.scenario.id ?? ''} disabled={blocked || dirty || action.isPending} onChange={e=>void open(e.target.value)}>
     <option value="">Project baseline</option>
     {list.data?.filter(s=>s.status==='OPEN').map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
    </select></label>
    <label>Scenario name <input value={name} maxLength={120} disabled={action.isPending} onChange={e=>{setName(e.target.value);if(active)setDirty(true)}} /></label>
-   {!active && <button disabled={dirty || !project.headRevisionId || action.isPending || !name.trim()} onClick={()=>action.mutate('branch')}>Branch saved revision</button>}
+   {!active && <button disabled={blocked || dirty || !project.headRevisionId || action.isPending || !name.trim()} onClick={()=>action.mutate('branch')}>Branch saved revision</button>}
    {!active && dirty && <p>Save your revision and reopen the project before branching.</p>}
    {active && <>
     <span>Baseline revision {active.base.revisionNumber} · Current scenario</span>
     <span role="status">{action.isPending?'Saving…':dirty?'Unsaved scenario changes':'Scenario saved'}</span>
     <button disabled={!dirty || action.isPending || !name.trim()} onClick={()=>action.mutate('save')}>Save scenario</button>
-    <button disabled={dirty || action.isPending} onClick={()=>action.mutate('apply')}>Apply scenario</button>
-    <button disabled={action.isPending} onClick={()=>setConfirm(true)}>Discard scenario</button>
+    <button disabled={blocked || dirty || action.isPending} onClick={()=>action.mutate('apply')}>Apply scenario</button>
+    <button disabled={blocked || action.isPending} onClick={()=>setConfirm(true)}>Discard scenario</button>
     {confirm && <div role="alertdialog" aria-label="Discard scenario confirmation"><p>Discard this scenario and return to the saved project?</p><button onClick={()=>action.mutate('discard')}>Confirm discard</button><button onClick={()=>setConfirm(false)}>Keep scenario</button></div>}
    </>}
    {(action.error || list.error || openError) && <p role="alert">{action.error?.message || list.error?.message || openError} Your open workbook is retained.</p>}

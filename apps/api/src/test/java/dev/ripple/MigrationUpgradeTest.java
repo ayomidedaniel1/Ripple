@@ -26,7 +26,7 @@ class MigrationUpgradeTest extends DatabaseTest {
         Flyway upgraded = Flyway.configure().dataSource(dataSource).schemas(schema).load();
         upgraded.migrate();
         upgraded.validate();
-        assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("2");
+        assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("3");
         assertThat(db.queryForObject("select workbook->>'id' from " + schema + ".workbook_revisions where id=?", String.class, revision)).isEqualTo("preserved");
         assertThat(db.queryForObject("select count(*) from " + schema + ".scenarios", Long.class)).isZero();
     }

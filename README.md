@@ -8,7 +8,7 @@ Ripple is an interactive spreadsheet debugger and scenario explorer built with t
 
 The Dependency Explorer now reads real SDK dependency ranges. Open the demo, select CAC or Profit, switch Inputs / Dependents, hover a node to highlight its path, and click a node or reference-list address to select it in Univer. Tab and Enter work on the reference list. Arrow keys then continue in the native grid. Zoom and Fit controls handle larger views. Selected node identity exposes the workbook/sheet/address identifier.
 
-Coverage is conservative. Static A1 references, mixed/absolute references, quoted sheets and rectangles are checked. Unknown or dynamic formulas produce an incomplete-analysis warning. Views are bounded and ranges stay grouped. See [coverage and limits](docs/LIMITATIONS.md) for the exact grammar, caps and tests. Path highlighting describes possible dependencies. Impact diffs and scenarios await their own milestones.
+Coverage is conservative. Static A1 references, mixed/absolute references, quoted sheets and rectangles are checked. Unknown or dynamic formulas produce an incomplete-analysis warning. Views are bounded and ranges stay grouped. See [coverage and limits](docs/LIMITATIONS.md) for the exact grammar, caps and tests. Path highlighting describes possible dependencies. The Impact Inspector compares observed values; saved scenarios isolate experiments, and Impact Canvas pins their real outcomes.
 
 ## The problem
 
@@ -90,7 +90,7 @@ Follow `PROMPTS.md`, one numbered prompt at a time. The prompts cover discovery,
 
 ## Local development
 
-Use Node 24, pnpm 12.21.0, JDK 21 and PostgreSQL. The Gradle 8.14.3 wrapper is included. Set `JAVA_HOME` to the JDK 21 installation. Commands below run in PowerShell from the repository root. On POSIX use `pnpm` and `sh apps/api/gradlew` in place of the Windows launchers.
+Use Node 24, pnpm 12.21.0, JDK 21 and PostgreSQL. The Gradle 9.7.1 wrapper is included. Set `JAVA_HOME` to the JDK 21 installation. Commands below run in PowerShell from the repository root. On POSIX use `pnpm` and `sh apps/api/gradlew` in place of the Windows launchers.
 
 1. Copy `.env.example` to `.env` for local overrides. Defaults use PostgreSQL database/user `ripple`, local password `ripple_local`, host port 5433, API port 8080 and frontend origin `http://localhost:5173`.
 2. With Docker Engine and Compose available, start PostgreSQL using `docker compose up -d --wait postgres`. Alternatively point the API at a dedicated local PostgreSQL database using the POSTGRES settings in `.env`. Flyway applies V1 to create projects and workbook revisions. Hibernate validates that its mappings match that schema.
@@ -206,6 +206,35 @@ curl.exe -i -H 'Content-Type: application/json' --data-raw '{"version":0}' "$roo
 ```
 
 Find the matching assertions in `ScenarioTest.lifecycleAndConflicts`, then explain why two concurrent saves using the same version produce one 200 and one 409. Run `apps/api/gradlew.bat -p apps/api test` with the native PostgreSQL test variables described above, or without `RIPPLE_TEST_JDBC_URL` when Docker is available for Testcontainers.
+
+## Impact Canvas (Prompt 09)
+
+In a saved project, select **Profit** in Model outputs, follow **Impact Canvas**, and choose **Pin selected cells**. The Metric view displays the cell's real formatted result and a baseline/current table. Choose Bar comparison for a numeric cell or select a contiguous numeric row/column in Univer for a bar/line series. Line charts follow cell order, not inferred dates. Select compatible units; Ripple cannot infer business units from arbitrary formulas.
+
+Use **Move earlier/later**, **Remove** and each pin's **View** control, then **Save canvas**. The layout is shared across a project's scenarios and survives reload. Workbook/scenario edits have their own save buttons: canvas saves store references and presentation only. An unsaved canvas blocks scenario switching/apply/discard until saved. Demo pins are a local preview until a project exists. A conflict retains local pins and offers **Review saved layout**, followed by an explicit replacement action.
+
+Values come from the pinned Univer 1.5.2 SDK after calculation results apply. Charts never interpolate financial values during animation; Motion uses only a brief pin-entry opacity transition and disables it for reduced motion. Tables and chart descriptions expose the same baseline/current numbers to assistive technology. Chart baselines use captured revision values in a scenario and opening values in a normal project session.
+
+Limits: 12 pins, 60 cells per series, a single row/column per pin, 720 current-cell reads per refresh at maximum capacity. Numeric-looking text, blanks, booleans and formula errors are not coerced to numbers. Invalid current series suppress the chart while keeping the cell table. Missing numeric baseline values remain gaps. Removed sheets or a different workbook ID leave an unavailable pin; no substitute data is supplied. Pins follow addresses, not moving cells after structural edits. Review them after inserting/deleting rows or columns.
+
+### Java learning notes: JSON configuration persistence
+
+Read [CanvasContracts](apps/api/src/main/java/dev/ripple/projects/CanvasContracts.java), [CanvasController](apps/api/src/main/java/dev/ripple/projects/CanvasController.java), [CanvasService](apps/api/src/main/java/dev/ripple/projects/CanvasService.java), [V3 migration](apps/api/src/main/resources/db/migration/V3__impact_canvas.sql) and [CanvasTest](apps/api/src/test/java/dev/ripple/CanvasTest.java).
+
+`impact_canvases` has one row per project: a foreign-key primary key, schema version, optimistic version, bounded JSONB pin array and update time. Array position defines card order. JSONB fits this small configuration because the UI saves the whole ordered layout; it avoids pin/order join tables and partial-update ordering conflicts. Normalized child rows would be preferable for independently queried pins or large collaborative layouts. Neither design should store duplicated live formula results.
+
+The HTTP request flows through `CanvasController` → validated record DTO → `CanvasService.save` transaction → `ProjectRepository.lockById` and parameterized `JdbcTemplate` SQL → PostgreSQL → Canvas response → generated TypeScript contract. The project lock serializes initial insertion as well as subsequent writes. Expected-version comparison rejects stale layouts with 409; retrying the identical most recent write returns its receipt. Unlike a TypeScript interface, Java's record exists at runtime, and Bean Validation checks its nested pins before the service runs.
+
+**Ten-minute exercise.** On a disposable project with no pins, read its version, save an empty layout, then try a stale version with different content. Observe 409, inspect `CanvasTest.concurrentFirstWritersCannotOverwriteEachOther`, and locate the check that prevents overwrite. Change an address to `A1:B2` and verify HTTP 400 instead. The API only validates references/configuration; the browser verifies source existence and numeric compatibility against the open SDK workbook.
+
+```powershell
+curl.exe -i http://localhost:8081/api/projects/PROJECT_ID/canvas
+# For a new canvas only (expectedVersion must match the GET response):
+curl.exe -i -H 'Content-Type: application/json' --data-raw '{"expectedVersion":0,"schemaVersion":1,"pins":[]}' http://localhost:8081/api/projects/PROJECT_ID/canvas
+pnpm.cmd --filter @ripple/web test:e2e canvas.spec.ts
+```
+
+Library references checked: [Univer applied results](https://docs.univer.ai/guides/sheets/features/core/formula), [Recharts animation controls](https://recharts.github.io/en-US/guide/animations/), [Motion reduced-motion hook](https://motion.dev/docs/react-use-reduced-motion). Installed chart packages are Recharts 3.11.3, Motion 14.14.0 and React-is 19.2.4. Current Univer docs describe 1.6.2; installed 1.5.2 declarations and runtime tests remain authoritative for Ripple.
 
 ## Engineering principles
 

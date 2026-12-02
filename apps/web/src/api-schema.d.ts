@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{projectId}/canvas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        put?: never;
+        post: operations["save_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/revisions": {
         parameters: {
             query?: never;
@@ -93,7 +109,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["save_1"];
+        post: operations["save_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -107,7 +123,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get"];
+        get: operations["get_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -123,7 +139,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_1"];
+        get: operations["get_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -226,6 +242,30 @@ export interface components {
         Expected: {
             /** Format: int64 */
             version: number;
+        };
+        Pin: {
+            /** Format: uuid */
+            id: string;
+            workbookId: string;
+            sheetId: string;
+            address: string;
+            title: string;
+            /** @enum {string} */
+            view: "metric" | "bar" | "line";
+        };
+        SaveCanvas: {
+            /** Format: int64 */
+            expectedVersion: number;
+            /** Format: int32 */
+            schemaVersion: number;
+            pins: components["schemas"]["Pin"][];
+        };
+        Canvas: {
+            /** Format: int64 */
+            version: number;
+            /** Format: int32 */
+            schemaVersion: number;
+            pins: components["schemas"]["Pin"][];
         };
         SaveRevision: {
             /** Format: uuid */
@@ -533,7 +573,55 @@ export interface operations {
             };
         };
     };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Canvas"];
+                };
+            };
+        };
+    };
     save_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCanvas"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Canvas"];
+                };
+            };
+        };
+    };
+    save_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -604,7 +692,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -627,7 +715,7 @@ export interface operations {
             };
         };
     };
-    get_1: {
+    get_2: {
         parameters: {
             query?: never;
             header?: never;
