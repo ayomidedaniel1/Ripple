@@ -8,7 +8,7 @@ Ripple is an interactive spreadsheet debugger and scenario explorer built with t
 
 The Dependency Explorer now reads real SDK dependency ranges. Open the demo, select CAC or Profit, switch Inputs / Dependents, hover a node to highlight its path, and click a node or reference-list address to select it in Univer. Tab and Enter work on the reference list. Arrow keys then continue in the native grid. Zoom and Fit controls handle larger views. Selected node identity exposes the workbook/sheet/address identifier.
 
-Coverage is conservative. Static A1 references, mixed/absolute references, quoted sheets and rectangles are checked. Unknown or dynamic formulas produce an incomplete-analysis warning. Views are bounded and ranges stay grouped. See [coverage and limits](docs/LIMITATIONS.md) for the exact grammar, caps and tests. Path highlighting describes possible dependencies. The Impact Inspector compares observed values; saved scenarios isolate experiments, and Impact Canvas pins their real outcomes.
+Coverage is conservative. Static A1 references, mixed/absolute references, quoted sheets and rectangles are checked. Unknown or dynamic formulas produce an incomplete-analysis warning. Views are bounded and ranges stay grouped. See [coverage and limits](#formula-investigation-prompt-10) for the supported subset and caps; executable edge cases live in `apps/web/src/dependencies/index.test.ts`. Path highlighting describes possible dependencies. The Impact Inspector compares observed values; saved scenarios isolate experiments, and Impact Canvas pins their real outcomes.
 
 ## The problem
 
@@ -235,6 +235,22 @@ pnpm.cmd --filter @ripple/web test:e2e canvas.spec.ts
 ```
 
 Library references checked: [Univer applied results](https://docs.univer.ai/guides/sheets/features/core/formula), [Recharts animation controls](https://recharts.github.io/en-US/guide/animations/), [Motion reduced-motion hook](https://motion.dev/docs/react-use-reduced-motion). Installed chart packages are Recharts 3.11.3, Motion 14.14.0 and React-is 19.2.4. Current Univer docs describe 1.6.2; installed 1.5.2 declarations and runtime tests remain authoritative for Ripple.
+
+## Formula investigation (Prompt 10)
+
+Selected-cell context shows the actual formula and settled SDK display value. For a range it describes the top-left cell. Broken `#REF!` tokens outside quoted strings/sheet names are identified; error-looking results are labeled cautiously because a formula can return the same text. Dependency coverage stays conservative: static A1, mixed/absolute and cross-sheet references are checked, while `INDIRECT`, `OFFSET`, named/external/structured/spilled references and unverified functions remain **not fully analyzed**. Cycle indications apply only to the bounded displayed graph. The view is capped at 60 nodes, 120 links and four steps; impact capture supports 10,000 populated cells.
+
+Impact rows expose the possible address path separately from the observed value difference. **Show changed cell in sheet**, graph reference buttons and Canvas source buttons select and focus the real grid. Native undo/redo and editing shortcuts remain Univer's responsibility; Ripple adds no global shortcut interception.
+
+At phone/tablet widths, **Sheet / Inspect / Canvas** switches the visible surface while keeping the same SDK instance and unsaved state. Desktop retains the workbook and investigation margin. Navigation away from dirty workbook/scenario/canvas state asks for confirmation; browser reload uses the browser's own unload warning. Saving remains explicit. Discard confirmation starts on **Keep editing**, traps Tab within its controls, supports Escape and restores trigger focus.
+
+### Java learning notes: exceptions become recovery choices
+
+Read [ApiErrors](apps/api/src/main/java/dev/ripple/projects/ApiErrors.java), [ApiException](apps/api/src/main/java/dev/ripple/projects/ApiException.java), [projects-api.ts](apps/web/src/projects-api.ts), and [useProjectSave](apps/web/src/workbook/useProjectSave.ts). `@RestControllerAdvice` is Spring's shared HTTP exception boundary, similar to Express error middleware. `@ExceptionHandler` selects a handler by exception type; the returned `ResponseEntity` sets both status and the serialized error record. Generated TypeScript contracts describe wire shapes, while the HTTP client checks the error message at runtime and throws `ApiFailure`.
+
+A revision request flows through ProjectController validation → ProjectService transaction → ProjectRepository/RevisionRepository → PostgreSQL. A stale expected revision throws ApiException; advice returns 409; the client preserves the open workbook and offers review or save-as-copy. A database access failure maps to 503 with retry guidance. The new navigation confirmation protects that retained local work. No Java formula calculation or new API schema was introduced in Prompt 10.
+
+**Five-minute exercise.** Run `curl.exe -i http://localhost:8081/api/projects/not-a-uuid`. Expect 400, find the `MethodArgumentTypeMismatchException` handler, and compare it with the invalid-identifier assertion in [ProjectPersistenceTest](apps/api/src/test/java/dev/ripple/ProjectPersistenceTest.java). Then inspect the stale-write browser case in `apps/web/e2e/persistence.spec.ts`: identify why 409 offers review rather than silently retrying with the newest revision ID. Do not change the expected version to bypass the conflict.
 
 ## Engineering principles
 

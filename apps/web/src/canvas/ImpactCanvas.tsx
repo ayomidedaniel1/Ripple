@@ -11,8 +11,9 @@ import type { CanvasConfig, CanvasSave, Pin, PinResult } from './model'
 import { comparisonDomain } from './chart'
 
 const emptyPins: Array<Pin> = []
-export function ImpactCanvas({ adapter, baseline, projectId, baselineLabel, currentLabel, onDirty }: {
+export function ImpactCanvas({ adapter, baseline, projectId, baselineLabel, currentLabel, onDirty, onNavigate }: {
   adapter: WorkbookAdapter; baseline: Frame; projectId?: string; baselineLabel: string; currentLabel: string
+  onNavigate?: (reference: { sheetId: string; address: string }) => void
   onDirty: (dirty: boolean) => void
 }) {
   const client = useQueryClient()
@@ -35,11 +36,6 @@ export function ImpactCanvas({ adapter, baseline, projectId, baselineLabel, curr
   const [review, setReview] = useState<CanvasConfig | null>(null)
   const reduced = useReducedMotion()
   useEffect(() => { onDirty(draft !== null); return () => onDirty(false) }, [draft, onDirty])
-  useEffect(() => {
-    function warn(event: BeforeUnloadEvent) { if (draft !== null) event.preventDefault() }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [draft])
   useEffect(() => adapter.subscribe(event => {
     if (event.kind === 'selection') setSelection(adapter.getSelected())
   }), [adapter])
@@ -135,7 +131,7 @@ export function ImpactCanvas({ adapter, baseline, projectId, baselineLabel, curr
         <div className="canvas-card-heading"><h3>{pin.title}</h3><button disabled={disabled} aria-label={'Remove ' + pin.title} onClick={() => setDraft(pins.filter(p => p.id !== pin.id))}>Remove</button></div>
         <p className="canvas-source">{results[index]?.sheetName ? results[index].sheetName : 'Sheet ID ' + pin.sheetId}!{pin.address}</p>
         <div className="canvas-actions">
-          <button disabled={!results[index]?.sheetName} onClick={() => adapter.navigate(pin)}>Show in sheet</button>
+          <button disabled={!results[index]?.sheetName} onClick={() => (onNavigate ?? (ref => adapter.navigate(ref)))(pin)}>Show in sheet</button>
           <button disabled={disabled || index === 0} aria-label={'Move ' + pin.title + ' earlier'} onClick={() => setDraft(movePin(pins, index, -1))}>Move earlier</button>
           <button disabled={disabled || index === pins.length - 1} aria-label={'Move ' + pin.title + ' later'} onClick={() => setDraft(movePin(pins, index, 1))}>Move later</button>
           <label>View <select aria-label={'View for ' + pin.title} disabled={disabled} value={pin.view} onChange={event => update(index, { view: event.target.value as Pin['view'] })}>

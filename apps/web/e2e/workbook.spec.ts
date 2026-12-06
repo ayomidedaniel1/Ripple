@@ -50,6 +50,7 @@ test('native input editing recalculates cross-sheet metrics, history and snapsho
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.screenshot({ path: '../../docs/evidence/prompt-04/editor-mobile.png', fullPage: true })
   await page.getByRole('link', { name: 'Projects', exact: true }).click()
+  await page.getByRole('button', { name: 'Leave without saving' }).click()
   await expect(page.locator('.univer-container')).toHaveCount(0)
   expect(await page.evaluate(() => window.rippleEditor)).toBeUndefined()
   await page.getByRole('link', { name: 'Open demo' }).click()

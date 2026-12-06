@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import { ConfirmDialog } from './ConfirmDialog'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { request, getRevision, ApiFailure } from './projects-api'
 import type { components } from './api-schema'
@@ -14,8 +15,8 @@ export async function getDraft(path: string, signal?: AbortSignal): Promise<Draf
  return { ...data, snapshot: parseSnapshot(data.snapshot) }
 }
 export interface ScenarioSession { draft: Draft; base: Revision }
-export function Scenarios({ project, editor, onOpen, onClose, active, onBusy, blocked = false }: {
- blocked?: boolean; project: Project; editor: WorkbookAdapter | null; active?: ScenarioSession;
+export function Scenarios({ project, editor, onOpen, onClose, active, onBusy, onDirty, blocked = false }: {
+ onDirty: (dirty: boolean) => void; blocked?: boolean; project: Project; editor: WorkbookAdapter | null; active?: ScenarioSession;
  onOpen: (session: ScenarioSession) => void; onClose: () => void; onBusy: (busy: boolean) => void
 }) {
  const root = '/projects/' + project.id + '/scenarios'
@@ -27,11 +28,7 @@ export function Scenarios({ project, editor, onOpen, onClose, active, onBusy, bl
  useEffect(() => editor?.subscribe(event => {
    if(event.kind === 'edit' && !event.calculationWrite) {setDirty(true);generation.current++}
  }),[editor])
- useEffect(() => {
-   function warn(event: BeforeUnloadEvent) { if(dirty) event.preventDefault() }
-   window.addEventListener('beforeunload',warn)
-   return () => window.removeEventListener('beforeunload',warn)
- },[dirty])
+ useEffect(() => { onDirty(dirty); return () => onDirty(false) }, [dirty, onDirty])
  const list = useQuery({queryKey:['scenarios',project.id],queryFn:()=>request<Array<Scenario>>(root)})
  const action = useMutation({
    mutationFn: async (operation: 'branch' | 'save' | 'apply' | 'discard') => {
@@ -57,6 +54,8 @@ export function Scenarios({ project, editor, onOpen, onClose, active, onBusy, bl
        return
      }
      await request<Scenario>(root+'/'+id+'/'+operation,{method:'POST',body:JSON.stringify({version})})
+     setDirty(false)
+     onDirty(false)
      onClose()
    },
    onSuccess:()=>void list.refetch()
@@ -86,7 +85,7 @@ export function Scenarios({ project, editor, onOpen, onClose, active, onBusy, bl
     <button disabled={!dirty || action.isPending || !name.trim()} onClick={()=>action.mutate('save')}>Save scenario</button>
     <button disabled={blocked || dirty || action.isPending} onClick={()=>action.mutate('apply')}>Apply scenario</button>
     <button disabled={blocked || action.isPending} onClick={()=>setConfirm(true)}>Discard scenario</button>
-    {confirm && <div role="alertdialog" aria-label="Discard scenario confirmation"><p>Discard this scenario and return to the saved project?</p><button onClick={()=>action.mutate('discard')}>Confirm discard</button><button onClick={()=>setConfirm(false)}>Keep scenario</button></div>}
+    {confirm && <ConfirmDialog title="Discard scenario confirmation" confirmLabel="Confirm discard" busy={action.isPending} onConfirm={()=>action.mutate('discard')} onCancel={()=>setConfirm(false)}><p>Discard {name} and return to baseline revision {active.base.revisionNumber}? Unsaved scenario edits will be lost.</p>{action.error && <p role="alert">{action.error.message}</p>}</ConfirmDialog>}
    </>}
    {(action.error || list.error || openError) && <p role="alert">{action.error?.message || list.error?.message || openError} Your open workbook is retained.</p>}
    {action.error && active && <a href={'/projects/'+project.id+'?scenario='+active.draft.scenario.id} target="_blank" rel="noopener">Inspect saved scenario in a new tab</a>}

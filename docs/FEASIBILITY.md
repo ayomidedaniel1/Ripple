@@ -1,5 +1,7 @@
 # Can Ripple explain a real workbook edit?
 
+**Prompt 10 check, 2026-12-04.** Installed packages remain 1.5.2. Official documentation MCP currently reports 1.6.2; its range/selection guide confirms the existing getFormula/getRawValue/getDisplayValue/getCellData boundary. Installed adapter types and runtime remain authoritative. No new SDK service or private formula API was introduced. Error-token text cannot by itself distinguish an SDK error from formula-returned text, so the investigation explicitly says “error-like result.” Broken-reference text detection excludes quoted literals and quoted sheet identifiers; cycles retain the existing bounded graph detection. Responsive view switches preserve the SDK mount. Grid focus still uses the version-specific DOM fallback and must be retested on SDK upgrades.
+
 **2026-11-19 · Prompt 01.** Yes at the level of published APIs. The first runtime gate is to edit one input in Sheets Core, read a recalculated value on another sheet, and recover its input range through the public facade. Until that works, the dependency explorer and impact inspector remain proposals.
 
 ## Prompt 06 dependency verification

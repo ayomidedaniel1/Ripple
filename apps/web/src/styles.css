@@ -13,7 +13,7 @@
 .demo-entry { display: flex; gap: 24px; justify-content: space-between; align-items: center; margin-top: 32px; padding: 24px 0; border-block: 1px solid #737d73; }
 .demo-entry h2 { font-weight: 600; font-size: 20px; }
 .demo-entry p { margin-top: 8px; color: #515a52; }
-.workbook-page { background: white; }
+.workbook-page { background: white; position: relative; }
 .workbook-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-bottom: 1px solid #d3d6cf; }
 .workbook-toolbar h1 { font-size: 20px; font-weight: 600; }
 .workbook-toolbar p { font-size: 13px; color: #515a52; }
@@ -80,7 +80,7 @@
 .scenario-controls label { display:grid; gap:4px; font-size:13px; }
 .scenario-controls input, .scenario-controls select, .scenario-controls button { padding:8px 12px; border:1px solid #737d73; border-radius:6px; background:white; min-height:40px; }
 .scenario-controls button:disabled { opacity:.5; }
-.scenario-controls [role=alertdialog] { padding:16px; border:2px solid #a63a0c; width:100%; }
+
 .impact-panel article { margin-top: 12px; border-left: 2px solid var(--color-accent); padding: 8px 12px; animation: impact-reveal 150ms ease-out; }
 .impact-panel article strong { font: 600 14px ui-monospace, monospace; }
 @keyframes impact-reveal { from { opacity: .55; transform: translateY(2px); } }
@@ -184,3 +184,31 @@ dt { font-family: ui-monospace,monospace; }
  .projects h1 { font-size: 46px; }
  .empty { align-items: flex-start; padding: 20px 16px; }
 }
+
+/* Investigation controls stay outside Univer's shortcut and selection scope. */
+.confirm-dialog { margin: auto; width: min(480px, calc(100% - 32px)); padding: 24px; background: #f5f3ee; color: #1c201d; border: 1px solid #737d73; border-radius: 10px; }
+.confirm-dialog::backdrop { background: rgb(21 23 21 / .65); }
+.confirm-dialog h2 { font-size: 22px; font-weight: 600; margin-bottom: 12px; }
+.confirm-dialog p { line-height: 1.6; }
+.dialog-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.dialog-actions button, .workspace-views button { padding: 10px 16px; min-height: 44px; border: 1px solid #737d73; border-radius: 6px; cursor: pointer; }
+.dialog-actions button:hover { background: #ebe9e2; }
+.workspace-views { display: none; }
+.impact-panel article > button { display: block; margin-top: 8px; text-align: left; }
+@media (max-width: 1000px) {
+ .workspace-views { display: flex; gap: 8px; padding: 12px 16px; background: #f5f3ee; border-bottom: 1px solid #737d73; }
+ .workspace-views button[aria-pressed=true] { background: #202320; color: #f6f4ed; }
+ .canvas-jump { display: none; }
+ .workbook-page[data-view=sheet] .workbook-context, .workbook-page[data-view=sheet] .dependency-explorer,
+ .workbook-page:not([data-view=canvas]) .impact-canvas { display: none; }
+ .workbook-page[data-view=canvas] .workbook-layout { position: absolute; width: 100%; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+ .workbook-page[data-view=canvas] .workbook-host { visibility: hidden !important; }
+ .workbook-page[data-view=inspect] .workbook-host { position: absolute; width: 100%; visibility: hidden !important; pointer-events: none; }
+ .workbook-page[data-view=inspect] .workbook-layout { grid-template-areas: "context" "graph"; }
+ .workbook-host { height: max(420px, calc(100svh - 300px)); }
+ .workbook-context { padding: 20px; }
+ .workbook-context dl { margin-block: 16px; }
+ .impact-panel { max-height: none; }
+ .workbook-context input, .scenario-controls input, .scenario-controls select { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .workbook-page *, .workbook-page *::before, .workbook-page *::after { scroll-behavior: auto; } }

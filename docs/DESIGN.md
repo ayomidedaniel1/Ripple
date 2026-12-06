@@ -1,5 +1,9 @@
 # Ripple design specification
 
+### Prompt 10 implementation note
+
+The desktop workbook/margin design is preserved. At widths up to 1000px, explicit Sheet, Inspect and Canvas buttons switch visible surfaces without unmounting the editor. Tablet uses the same panel controls instead of an overlay drawer: this keeps focus and live SDK dimensions simpler and avoids a second modal interaction model. Inspect retains text references, coverage, paths and changed-value rows. Native modal confirmations protect discard and unsaved navigation, with initial cancel focus, Tab containment, Escape and trigger focus restoration. Existing reduced-motion behavior remains; no global shortcuts were added. Error-like formula outputs are qualified rather than asserted to be typed engine errors.
+
 **Direction: a workbook with margin notes.** Keep the sheet wide and familiar. Give each investigation a narrow, dark margin where the reader can follow a reference, inspect a changed value or pin an outcome. A single orange line connects the edited address to its observed consequences. The most important piece of type in that margin is the cell address: it lets someone verify the explanation in the workbook.
 
 This is a proposed interface for the milestones in [PROMPTS](../PROMPTS.md). Its primary reader is someone reviewing a financial model who knows how to edit a cell and wants to establish why profit moved. Scope, snapshot ownership and freshness follow the [architecture](ARCHITECTURE.md) and [SDK feasibility gates](FEASIBILITY.md).

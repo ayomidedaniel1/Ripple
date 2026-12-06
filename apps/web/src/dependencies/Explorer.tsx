@@ -68,7 +68,7 @@ function layout(view: Neighborhood, direction: 'inputs' | 'dependents'): Map<str
   }))
 }
 
-export function Explorer({ adapter, trace }: { adapter: WorkbookAdapter; trace: import('../impact/Inspector').ImpactTrace | null }) {
+export function Explorer({ adapter, trace, onNavigate }: { onNavigate?: (reference: {sheetId: string; address: string}) => void; adapter: WorkbookAdapter; trace: import('../impact/Inspector').ImpactTrace | null }) {
   const [data, setData] = useState<DependencyData | null>(null)
   const [focus, setFocus] = useState<CellPosition | null>(null)
   const [revision, setRevision] = useState(0)
@@ -79,7 +79,7 @@ export function Explorer({ adapter, trace }: { adapter: WorkbookAdapter; trace: 
   useEffect(() => {
     if (trace) {
       setDirection('dependents')
-      adapter.navigate(trace.root)
+      adapter.select(trace.root)
     }
   }, [adapter, trace])
   useEffect(() => adapter.subscribe(event => {
@@ -110,7 +110,7 @@ export function Explorer({ adapter, trace }: { adapter: WorkbookAdapter; trace: 
   const index = prepared.index
   const view = useMemo(() => index && focus ? index.neighborhood(focus, direction) : null, [index, focus, direction])
   function navigate(cell: DependencyNode) {
-    try { adapter.navigate({ sheetId: cell.reference.sheetId, address: cell.address }) }
+    try { (onNavigate ?? (ref => adapter.navigate(ref)))({ sheetId: cell.reference.sheetId, address: cell.address }) }
     catch (cause) { setError(String(cause)); setPhase('error') }
   }
   const positions = useMemo(() => view ? layout(view, direction) : new Map(), [view, direction])
@@ -128,7 +128,7 @@ export function Explorer({ adapter, trace }: { adapter: WorkbookAdapter; trace: 
     style: { stroke: emphasized.has(edge.id) ? '#ff995f' : '#869086', strokeWidth: emphasized.has(edge.id) ? 3 : 1.5, strokeDasharray: edge.partial ? '5 4' : undefined },
     ariaLabel: 'Dependency from ' + edge.source + ' to ' + edge.target,
   })) ?? []
-  return <section className="dependency-explorer" aria-label="Dependency explorer">
+  return <section className="dependency-explorer" aria-label="Dependency explorer" tabIndex={-1}>
     <div className="dependency-heading"><h2>Dependencies</h2><div role="group" aria-label="Dependency direction">
       <button aria-pressed={direction === 'inputs'} onClick={() => setDirection('inputs')}>Inputs</button>
       <button aria-pressed={direction === 'dependents'} onClick={() => setDirection('dependents')}>Dependents</button>

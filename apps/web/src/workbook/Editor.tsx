@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { WorkbookAdapter } from './adapter'
 import type { CellObservation } from './adapter'
 import { createDemoWorkbook, metrics } from './demo'
 import type { Project, Revision } from '../projects-api'
-import { Link } from '@tanstack/react-router'
+import { Link, useBlocker } from '@tanstack/react-router'
 import { useProjectSave } from './useProjectSave'
 import { Explorer } from '../dependencies/Explorer'
 import { Inspector } from '../impact/Inspector'
@@ -11,6 +11,8 @@ import type { ImpactTrace } from '../impact/Inspector'
 import type { Frame } from '../impact/engine'
 import { Scenarios } from '../scenarios'
 import type { ScenarioSession } from '../scenarios'
+import { ConfirmDialog } from '../ConfirmDialog'
+import { formulaDetail } from './formula-detail'
 import { ImpactCanvas } from '../canvas/ImpactCanvas'
 
 declare global {
@@ -28,6 +30,9 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
   const [status, setStatus] = useState('Loading workbook…')
   const [ready, setReady] = useState(false)
   const [scenarioBusy, setScenarioBusy] = useState(false)
+  const [mode, setMode] = useState<'sheet' | 'inspect' | 'canvas'>('sheet')
+  const [scenarioDirty, setScenarioDirty] = useState(false)
+  const bypass = useRef(false)
   const [canvasDirty, setCanvasDirty] = useState(false)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<CellObservation | null>(null)
@@ -36,6 +41,30 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
   const [baseline, setBaseline] = useState<Frame | null>(null)
   const [impactError, setImpactError] = useState('')
   const [trace, setTrace] = useState<ImpactTrace | null>(null)
+
+  const guarded = useRef(false)
+  guarded.current = !bypass.current && (saving.busy || scenarioBusy || canvasDirty || (scenario ? scenarioDirty : saving.dirty && generation.current > 0))
+  const shouldBlock = useCallback(() => guarded.current && !bypass.current, [])
+  const blocker = useBlocker({ shouldBlockFn: shouldBlock, enableBeforeUnload: shouldBlock, withResolver: true })
+  const detail = formulaDetail(selected?.formula ?? '', selected?.value)
+  function showCell(reference: { sheetId: string; address: string }) {
+    setMode('sheet')
+    requestAnimationFrame(() => {
+      try { adapter.current?.navigate(reference); host.current?.scrollIntoView({ block: 'nearest' }) }
+      catch (cause) { setError(String(cause)) }
+    })
+  }
+  function showPath(value: ImpactTrace | null) {
+    setTrace(value)
+    if (value) {
+      setMode('inspect')
+      requestAnimationFrame(() => {
+        const graph = host.current?.closest('.workbook-page')?.querySelector<HTMLElement>('.dependency-explorer')
+        graph?.scrollIntoView({ block: 'nearest' })
+        graph?.focus({ preventScroll: true })
+      })
+    }
+  }
 
   useEffect(() => {
     initialized.current = false
@@ -113,7 +142,8 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
     }
   }, [attempt])
 
-  return <section className="workbook-page">
+  return <section className="workbook-page" data-view={mode}>
+    {blocker.status === 'blocked' && <ConfirmDialog title="Leave unsaved work?" confirmLabel="Leave without saving" onConfirm={blocker.proceed} onCancel={blocker.reset}><p>Workbook, scenario or canvas changes may not be saved. Stay here to save them before leaving.</p></ConfirmDialog>}
     <div className="workbook-toolbar">
       <div><h1>{saving.project?.name ?? 'Acquisition & runway'}</h1><p>{status}</p></div>
       {!scenario && <div className="workbook-actions">
@@ -123,8 +153,10 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
         {saving.project?.headRevisionId && <Link to="/projects/$projectId" params={{ projectId: saving.project.id }}>Open saved project</Link>}
       </div>}
     </div>
-    {ready && <a className="canvas-jump" href="#impact-canvas">Impact Canvas</a>}
-    {ready && saved && onScenarioOpen && onScenarioClose && <Scenarios project={saved.project} editor={editor} active={scenario} onOpen={onScenarioOpen} onClose={onScenarioClose} onBusy={setScenarioBusy} blocked={canvasDirty} />}
+    {ready && <><nav className="workspace-views" aria-label="Workspace views">
+      {(['sheet','inspect','canvas'] as const).map(view => <button key={view} aria-pressed={mode === view} onClick={()=>setMode(view)}>{view === 'sheet' ? 'Sheet' : view === 'inspect' ? 'Inspect' : 'Canvas'}</button>)}
+    </nav><a className="canvas-jump" href="#impact-canvas" onClick={()=>setMode('canvas')}>Impact Canvas</a></>}
+    {ready && saved && onScenarioOpen && onScenarioClose && <Scenarios project={saved.project} editor={editor} active={scenario} onOpen={onScenarioOpen} onClose={()=>{bypass.current=true;onScenarioClose()}} onBusy={setScenarioBusy} onDirty={setScenarioDirty} blocked={canvasDirty} />}
     {saving.error && <div role="alert" className="workbook-error"><p>{saving.error.message}</p><p>Your open workbook is retained. {saving.project?.headRevisionId ? 'Last saved revision ' + saving.project.revisionNumber + '.' : 'The first revision has not been confirmed.'}</p>
       {saving.conflict ? <><p>Review the latest saved workbook in a new tab, or save your edits as a new project.</p>
         <Link to="/projects/$projectId" params={{ projectId: saving.projectId }} target="_blank" rel="noopener">Review saved project</Link>
@@ -134,16 +166,21 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
     {error && <div role="alert" className="workbook-error">{error}<button onClick={() => { setError(''); setReady(false); setAttempt(value => value + 1) }}>Reload demo</button></div>}
     <div className="workbook-layout" inert={scenarioBusy}>
       <div className="workbook-host" ref={host} style={{visibility: ready ? 'visible' : 'hidden'}} aria-label="Spreadsheet editor" />
-      <aside className="workbook-context">
+      <aside className="workbook-context" aria-label="Selected cell investigation">
         <h2>Selected cell</h2>
         <p data-testid="selection-context">{selected ? selected.sheetName + '!' + selected.address : 'Select a cell'}</p>
-        {selected && <><pre className="selected-formula">{selected.formula || 'Literal cell'}</pre><p>{selected.display}</p></>}
+        {selected && <><pre className="selected-formula">{selected.formula || 'Literal cell'}</pre><p>{status.startsWith('Calculating') ? 'Waiting for settled value…' : selected.display}</p>
+          {selected.address.includes(':') && <p>Range selected. Formula and value describe its top-left cell.</p>}
+          {detail.brokenReference && <p role="status">Broken reference detected in formula text (#REF!). Repair the reference in the sheet.</p>}
+          {detail.errorLike && <p role="status">Error-like result: {String(selected.value)}. Inspect the formula and its inputs. Text returned by a formula can resemble an SDK error.</p>}
+          {detail.coverage && <p>{detail.coverage.complete ? 'Static reference syntax recognized. See Dependencies for resolved links and coverage.' : 'Not fully analyzed. ' + detail.coverage.reasons.join(' ')}</p>}
+          <button onClick={()=>showCell(selected)}>Show selected cell in sheet</button></>}
         <h2>Model outputs</h2><p>Edit CAC in Cost Inputs!B4.</p>
         <dl>{metrics.map((metric, index) => <div key={metric.label}>
-          <dt><button onClick={() => adapter.current?.select(metric)} disabled={!ready || !values[index]}>{metric.label}</button></dt>
+          <dt><button onClick={() => showCell(metric)} disabled={!ready || !values[index]}>{metric.label}</button></dt>
           <dd data-testid={'metric-' + metric.label}>{status === 'Calculating…' ? 'Calculating…' : values[index]?.display || '—'}</dd>
         </div>)}</dl>
-        {editor && baseline && <Inspector adapter={editor} baseline={baseline} onTrace={setTrace} />}
+        {editor && baseline && <Inspector adapter={editor} baseline={baseline} onTrace={setTrace} onShowPath={showPath} onNavigate={showCell} />}
         {impactError && <p role="alert">{impactError}</p>}
         {import.meta.env.DEV && <div className="diagnostics">
           <h2>Developer diagnostics</h2>
@@ -152,10 +189,10 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
           <p data-testid="selected-value">Value {String(selected?.value ?? 'empty')}</p>
         </div>}
       </aside>
-      {editor && <Explorer key={attempt} adapter={editor} trace={trace} />}
+      {editor && <Explorer key={attempt} adapter={editor} trace={trace} onNavigate={showCell} />}
     </div>
     {ready && editor && baseline && <ImpactCanvas adapter={editor} baseline={baseline} projectId={saving.project?.id}
       baselineLabel={scenario ? 'Baseline revision ' + scenario.base.revisionNumber : saved?.revision ? 'Baseline revision ' + saved.revision.revisionNumber : 'Opening demo baseline'}
-      currentLabel={scenario ? 'Scenario: ' + scenario.draft.scenario.name : 'Current workbook'} onDirty={setCanvasDirty} />}
+      onNavigate={showCell} currentLabel={scenario ? 'Scenario: ' + scenario.draft.scenario.name : 'Current workbook'} onDirty={setCanvasDirty} />}
   </section>
 }
