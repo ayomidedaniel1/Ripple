@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: ripple-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: master
+    rootDir: apps/api
+    dockerfilePath: ./Dockerfile
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: neon
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false
