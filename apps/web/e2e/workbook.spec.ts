@@ -1,7 +1,6 @@
 import { redoShortcut } from './environment'
 import { copySelectedCell } from './clipboard'
 import { expect, test } from '@playwright/test'
-import { writeFile } from 'node:fs/promises'
 import type { WorkbookAdapter } from '../src/workbook/adapter'
 declare global { interface Window { rippleEditor?: WorkbookAdapter } }
 
@@ -47,10 +46,10 @@ test('native input editing recalculates cross-sheet metrics, history and snapsho
   expect(capture).toEqual({ value: -11000, unchanged: true, restored: -5000 })
   await page.getByRole('button', { name: 'Profit', exact: true }).click()
   await expect(page.getByTestId('selected-formula')).toHaveText('=B5-SUM(B6:B7)')
-  await page.screenshot({ path: '../../docs/evidence/prompt-04/editor-desktop.png' })
+  await page.screenshot({ path: test.info().outputPath('editor-desktop.png') })
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await page.screenshot({ path: '../../docs/evidence/prompt-04/editor-mobile.png', fullPage: true })
+  await page.screenshot({ path: test.info().outputPath('editor-mobile.png'), fullPage: true })
   await page.getByRole('link', { name: 'Projects', exact: true }).click()
   await page.getByRole('button', { name: 'Leave without saving' }).click()
   await expect(page.locator('.univer-container')).toHaveCount(0)
@@ -123,8 +122,7 @@ test('public dependency and result-applied APIs work for a bounded reference fix
   await expect.poll(() => page.evaluate(() => window.rippleEditor!.read({ sheetId: 'summary', address: 'B3' }).value)).toBe(3)
   const copied = await page.evaluate(() => window.rippleEditor!.read({ sheetId: 'summary', address: 'B3' }).formula)
   expect(copied).toBe("='Renamed Inputs'!$A2")
-  await writeFile('../../docs/evidence/prompt-04/sdk-spike.json', JSON.stringify({ ...evidence, copied }, null, 2))
-  await test.info().attach('dependency-and-event-evidence', { body: JSON.stringify(evidence, null, 2), contentType: 'application/json' })
+  await test.info().attach('dependency-and-event-evidence', { body: JSON.stringify({ ...evidence, copied }, null, 2), contentType: 'application/json' })
 })
 
 test('native cancel and clipboard paste preserve calculation and reference semantics', async ({ page, context }) => {

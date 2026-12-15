@@ -178,9 +178,6 @@ dt { font-family: ui-monospace,monospace; }
 .project-list { margin-top: 40px; border-top: 2px solid #1c201d; }
 .project-list h2 { font-size: 18px; font-weight: 600; padding: 18px 0; }
 .empty { border-block: 1px solid #d3d6cf; display: flex; gap: 20px; align-items: center; padding: 32px 24px; background: white; }
-.book-icon { font-size: 32px; color: var(--color-link); }
-.empty h3 { font-weight: 600; }
-.empty p { color: #515a52; margin-top: 4px; }
 :focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
 .site-header :focus-visible, .overview :focus-visible { outline-color: var(--color-accent); }
 .skip { position: absolute; left: 12px; top: -100px; background: white; color: black; padding: 12px; z-index: 2; }

@@ -29,7 +29,7 @@ test('real selection shows cross-sheet paths, highlights links and navigates wit
   await page.evaluate(() => window.rippleEditor!.undo())
   await page.evaluate(() => window.rippleEditor!.navigate({ sheetId: 'results', address: 'B8' }))
   await expect(list.getByRole('button', { name: 'Cost Inputs!B4', exact: true })).toBeVisible()
-  await page.screenshot({ path: '../../docs/evidence/prompt-06/explorer-desktop.png', fullPage: true })
+  await page.screenshot({ path: test.info().outputPath('explorer-desktop.png'), fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole("navigation", { name: "Workspace views" }).getByRole("button", { name: "Inspect", exact: true }).click()
   await expect(page.locator(".dependency-graph .react-flow__node").first()).toBeVisible()
@@ -41,7 +41,7 @@ test('real selection shows cross-sheet paths, highlights links and navigates wit
       return cell.left >= bounds.left && cell.right <= bounds.right
     })
   })).toBe(true)
-  await page.screenshot({ path: '../../docs/evidence/prompt-06/explorer-mobile.png', fullPage: true })
+  await page.screenshot({ path: test.info().outputPath('explorer-mobile.png'), fullPage: true })
 })
 
 test('SDK index resolves quoted ranges and copied mixed references while exposing cycles and unsupported formulas', async ({ page, context }) => {
@@ -82,4 +82,37 @@ test('SDK index resolves quoted ranges and copied mixed references while exposin
   await page.evaluate(() => window.rippleEditor!.select({ sheetId: 'results', address: 'A25' }))
   await expect(page.locator('.dependency-scope')).toContainText('Cycle detected')
   await test.info().attach('copied-reference', { body: JSON.stringify(resolved, null, 2), contentType: 'application/json' })
+})
+
+test('malformed navigation cannot change the current sheet or selection', async ({ page }) => {
+  await page.goto('/demo')
+  await expect(page.getByTestId('metric-Profit')).toHaveText('($5,000.00)')
+  const violations = await page.evaluate(() => {
+    const adapter = window.rippleEditor!
+    const original = adapter.selectedPosition()
+    const failures: string[] = []
+    for (const address of ['A0', 'B3:B2', 'A1,B2', 'A9999999', 'A999999']) {
+      try {
+        adapter.navigate({ sheetId: 'results', address })
+        failures.push('accepted ' + address)
+      } catch {
+        if (JSON.stringify(adapter.selectedPosition()) !== JSON.stringify(original)) failures.push('moved on ' + address)
+      }
+    }
+    return failures
+  })
+  expect(violations).toEqual([])
+})
+
+test('quoted external workbook plus a local input warns in the actual graph', async ({ page }) => {
+  await page.goto('/demo')
+  await expect(page.getByTestId('metric-Profit')).toHaveText('($5,000.00)')
+  await page.evaluate(async () => {
+    const cell = { sheetId: 'results', address: 'D4' }
+    await window.rippleEditor!.setValue(cell, "=B8+'[External.xlsx]Sheet 1'!B3")
+    window.rippleEditor!.select(cell)
+  })
+  await expect(page.getByTestId('selection-context')).toHaveText('Financials!D4')
+  await expect(page.locator('.dependency-scope')).toContainText('Incomplete workbook analysis')
+  await expect(page.locator('.workbook-context')).toContainText(/external workbook/i)
 })

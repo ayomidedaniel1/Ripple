@@ -33,6 +33,6 @@ jobs:
         run: |
           docker run --rm -d --name ripple-public -p 127.0.0.1:4190:80 \
             -v "$PWD/apps/web/dist-demo:/usr/share/nginx/html:ro" \
-            -v "$PWD/release/public.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.29-alpine
+            -v "$PWD/deploy/public.conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.29-alpine
           curl --retry 10 --retry-all-errors -fsS http://localhost:4190/demo
-          PUBLIC_BUILD=1 E2E_PORT=4190 pnpm --filter @ripple/web test:e2e release.spec.ts
+          PUBLIC_BUILD=1 E2E_PORT=4190 pnpm --filter @ripple/web test:e2e public-demo.spec.ts

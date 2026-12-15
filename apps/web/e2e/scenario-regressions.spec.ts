@@ -77,19 +77,6 @@ test('pending scenario switch locks all editing and preserves a late SDK edit', 
   await expect(page.locator('.workbook-layout')).toHaveJSProperty('inert', false)
 })
 
-test('quoted external workbook plus a local input warns in the actual graph', async ({ page }) => {
-  await page.goto('/demo')
-  await expect(page.getByTestId('metric-Profit')).toHaveText('($5,000.00)')
-  await page.evaluate(async () => {
-    const cell = { sheetId: 'results', address: 'D4' }
-    await window.rippleEditor!.setValue(cell, "=B8+'[External.xlsx]Sheet 1'!B3")
-    window.rippleEditor!.select(cell)
-  })
-  await expect(page.getByTestId('selection-context')).toHaveText('Financials!D4')
-  await expect(page.locator('.dependency-scope')).toContainText('Incomplete workbook analysis')
-  await expect(page.locator('.workbook-context')).toContainText(/external workbook/i)
-})
-
 test('failed switch releases controls and dirty names and pins prevent switching', async ({ page }) => {
   const project = await savedDemo(page)
   await page.getByRole('button', { name: 'Branch saved revision' }).click()

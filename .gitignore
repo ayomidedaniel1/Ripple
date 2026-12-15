@@ -1,17 +1,37 @@
-"agents.md" 
-"prompts.md" 
-.DS_Store
+# Dependencies and build output
 node_modules/
 dist/
+dist-demo/
+coverage/
 .gradle/
 build/
+out/
+*.class
+*.log
+
+# Local configuration
 .env
-.playwright-mcp/
+.env.*
+!.env.example
+
+# Test artifacts
 test-results/
 playwright-report/
-docs/
+blob-report/
+.playwright-mcp/
+
+# Local tooling and notes
 .impeccable/
-# Local agent progress notes
+.codex/
+.agents/
+.claude/
+/[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
+/[Pp][Rr][Oo][Mm][Pp][Tt][Ss].[Mm][Dd]
 /[Ss][Tt][Aa][Tt][Uu][Ss].[Mm][Dd]
 
-dist-demo/
+# Editors and operating systems
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
