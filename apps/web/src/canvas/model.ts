@@ -1,3 +1,4 @@
+import { parseCellRange } from '../workbook/address'
 import type { components } from '../api-schema'
 import type { WorkbookAdapter, CellObservation } from '../workbook/adapter'
 import type { Frame } from '../impact/engine'
@@ -10,13 +11,7 @@ export const maximumPins = 12
 export const maximumPoints = 60
 
 export function addresses(address: string): Array<{ address: string; row: number; column: number }> {
-  const match = /^([A-Z]{1,3})([1-9]\d{0,6})(?::([A-Z]{1,3})([1-9]\d{0,6}))?$/.exec(address)
-  if (!match) throw new Error('Select an A1 cell or one row/column range, such as B4:B8.')
-  function column(value: string) { return [...value].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1 }
-  const firstColumn = column(match[1]), firstRow = Number(match[2]) - 1
-  const lastColumn = column(match[3] ?? match[1]), lastRow = Number(match[4] ?? match[2]) - 1
-  if (lastRow < firstRow || lastColumn < firstColumn || lastRow > 1048575 || lastColumn > 16383)
-    throw new Error('Range is reversed or outside supported sheet limits.')
+  const { firstColumn, firstRow, lastColumn, lastRow } = parseCellRange(address)
   if (firstRow !== lastRow && firstColumn !== lastColumn) throw new Error('Select a single row or column, not a rectangle.')
   const count = Math.max(lastRow - firstRow, lastColumn - firstColumn) + 1
   if (count > maximumPoints) throw new Error('Charts support at most 60 cells.')

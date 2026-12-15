@@ -57,6 +57,7 @@
 .dependency-explorer { grid-area: graph; background: #151715; color: #f6f4ed; padding: 20px; min-width: 0; border-top: 1px solid #424842; }
 .dependency-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .dependency-heading h2 { font-size: 18px; font-weight: 600; }
+.dependency-explorer .react-flow__attribution a { color: #f6f4ed; }
 .dependency-explorer button:focus-visible { outline-color: #ff995f; }
 .dependency-heading button { border-bottom: 2px solid transparent; padding: 8px 12px; color: #b6bdb5; cursor: pointer; min-height: 40px; }
 .dependency-heading button[aria-pressed=true] { border-color: #ff995f; color: #f6f4ed; }

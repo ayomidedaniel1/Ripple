@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "lint": "oxlint src e2e vite.config.ts playwright.config.ts --deny-warnings",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
@@ -26,6 +27,7 @@
     "rxjs": "7.8.2"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.11.0",
     "@playwright/test": "1.58.2",
     "@tailwindcss/vite": "4.1.18",
     "@testing-library/react": "16.3.1",
@@ -35,6 +37,7 @@
     "@vitejs/plugin-react": "5.1.2",
     "jsdom": "27.3.0",
     "openapi-typescript": "7.10.1",
+    "oxlint": "1.41.0",
     "tailwindcss": "4.1.18",
     "typescript": "5.9.3",
     "vite": "7.3.1",

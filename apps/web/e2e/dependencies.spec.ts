@@ -31,6 +31,8 @@ test('real selection shows cross-sheet paths, highlights links and navigates wit
   await expect(list.getByRole('button', { name: 'Cost Inputs!B4', exact: true })).toBeVisible()
   await page.screenshot({ path: '../../docs/evidence/prompt-06/explorer-desktop.png', fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole("navigation", { name: "Workspace views" }).getByRole("button", { name: "Inspect", exact: true }).click()
+  await expect(page.locator(".dependency-graph .react-flow__node").first()).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect.poll(() => page.locator('.dependency-graph').evaluate(graph => {
     const bounds = graph.getBoundingClientRect()

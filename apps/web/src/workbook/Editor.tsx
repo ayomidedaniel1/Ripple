@@ -34,6 +34,7 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
   const [scenarioDirty, setScenarioDirty] = useState(false)
   const bypass = useRef(false)
   const [canvasDirty, setCanvasDirty] = useState(false)
+  const [navigationError, setNavigationError] = useState('')
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<CellObservation | null>(null)
   const [values, setValues] = useState<Array<CellObservation | null>>([])
@@ -48,10 +49,11 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
   const blocker = useBlocker({ shouldBlockFn: shouldBlock, enableBeforeUnload: shouldBlock, withResolver: true })
   const detail = formulaDetail(selected?.formula ?? '', selected?.value)
   function showCell(reference: { sheetId: string; address: string }) {
+    setNavigationError('')
     setMode('sheet')
     requestAnimationFrame(() => {
       try { adapter.current?.navigate(reference); host.current?.scrollIntoView({ block: 'nearest' }) }
-      catch (cause) { setError(String(cause)) }
+      catch (cause) { setNavigationError(String(cause)) }
     })
   }
   function showPath(value: ImpactTrace | null) {
@@ -150,7 +152,7 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
         {!saving.nameLocked && <label className="project-name">Project name<input maxLength={120} value={saving.name} onChange={event => saving.setName(event.target.value)} /></label>}
         <span role="status" data-testid="save-status">{saving.busy ? 'Saving revision…' : saving.project?.headRevisionId ? 'Revision ' + saving.project.revisionNumber + ' saved' + (saving.dirty ? ' · Unsaved changes' : '') : 'Unsaved workbook'}</span>
         <button disabled={!ready || saving.busy || Boolean(saving.error) || !saving.name.trim()} onClick={saving.save}>Save revision</button>
-        {saving.project?.headRevisionId && <Link to="/projects/$projectId" params={{ projectId: saving.project.id }}>Open saved project</Link>}
+        {saving.project?.headRevisionId && <Link reloadDocument={saved?.project.id === saving.project.id} to="/projects/$projectId" params={{ projectId: saving.project.id }}>Open saved project</Link>}
       </div>}
     </div>
     {ready && <><nav className="workspace-views" aria-label="Workspace views">
@@ -163,6 +165,7 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
         <button disabled={saving.busy} onClick={saving.saveCopy}>Save as new project</button></>
         : <button disabled={saving.busy} onClick={saving.save}>Retry save</button>}
     </div>}
+    {navigationError && <div role="alert" className="workbook-error">{navigationError} <button onClick={() => setNavigationError('')}>Dismiss</button></div>}
     {error && <div role="alert" className="workbook-error">{error}<button onClick={() => { setError(''); setReady(false); setAttempt(value => value + 1) }}>Reload demo</button></div>}
     <div className="workbook-layout" inert={scenarioBusy}>
       <div className="workbook-host" ref={host} style={{visibility: ready ? 'visible' : 'hidden'}} aria-label="Spreadsheet editor" />

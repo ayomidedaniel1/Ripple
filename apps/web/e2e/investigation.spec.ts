@@ -45,6 +45,8 @@ test('investigation preserves dirty work, explains errors and keeps one editor a
   await detail.getByRole('button',{name:'Show selected cell in sheet'}).click()
   await expect(page.locator('.workbook-host')).toBeVisible()
   await expect(page.locator('.univer-container')).toHaveCount(1)
+  // The sheet becomes visible before Univer hands focus to its native editor.
+  await expect(page.locator('[data-u-comp="editor"]:focus')).toHaveCount(1)
   await page.keyboard.press('ArrowDown')
   await expect(page.getByTestId('selection-context')).toHaveText('Financials!D2')
   await views.getByRole('button',{name:'Inspect',exact:true}).click()

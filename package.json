@@ -4,6 +4,7 @@
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "dev": "pnpm --filter @ripple/web dev",
+    "lint": "pnpm --filter @ripple/web lint",
     "test": "pnpm --filter @ripple/web test",
     "build": "pnpm --filter @ripple/web build",
     "typecheck": "pnpm --filter @ripple/web typecheck"

@@ -1,3 +1,4 @@
+import { parseCellRange } from './address'
 import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import type { IWorkbookData, IWorksheetData, IDisposable, CellValue, ICellData } from '@univerjs/presets'
 import { UniverSheetsCorePreset, CalculationMode, SheetValueChangeType, SheetSkeletonChangeType } from '@univerjs/preset-sheets-core'
@@ -108,8 +109,13 @@ export class WorkbookAdapter {
     this.assertActive()
     const sheet = this.workbook.getSheetBySheetId(reference.sheetId)
     if (!sheet) throw new Error('Sheet is unavailable')
+    const { lastColumn, lastRow } = parseCellRange(reference.address)
+    if (lastRow >= sheet.getMaxRows() || lastColumn >= sheet.getMaxColumns()) {
+      throw new Error('Selection is outside the sheet.')
+    }
+    const range = sheet.getRange(reference.address)
     this.workbook.setActiveSheet(sheet)
-    sheet.getRange(reference.address).activate()
+    range.activate()
     // Restoring a sheet's remembered selection may not emit SelectionChanged in 1.5.2.
     this.emit('selection')
   }
