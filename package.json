@@ -9,5 +9,9 @@
     "build:demo": "pnpm --filter @ripple/web build:demo",
     "build": "pnpm --filter @ripple/web build",
     "typecheck": "pnpm --filter @ripple/web typecheck"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23"
   }
 }

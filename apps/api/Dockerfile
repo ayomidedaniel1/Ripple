@@ -8,5 +8,6 @@ RUN sh gradlew --no-daemon --max-workers=2 bootJar
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 COPY --from=build /source/build/libs/ripple-api-*.jar /app/ripple.jar
+ENV SPRING_PROFILES_ACTIVE=hosted SERVER_ADDRESS=0.0.0.0
 USER 10001
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=50", "-XX:ActiveProcessorCount=2", "-jar", "/app/ripple.jar", "--spring.profiles.active=hosted"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=50", "-XX:ActiveProcessorCount=2", "-jar", "/app/ripple.jar"]
