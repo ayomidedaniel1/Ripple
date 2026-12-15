@@ -15,18 +15,20 @@ import static dev.ripple.projects.CanvasContracts.*;
 @Service
 public class CanvasService {
     private final ProjectRepository projects;
+    private final BrowserWorkspace workspace;
     private final JdbcTemplate database;
     private final ObjectMapper mapper;
 
-    public CanvasService(ProjectRepository projects, JdbcTemplate database, ObjectMapper mapper) {
+    public CanvasService(ProjectRepository projects, BrowserWorkspace workspace, JdbcTemplate database, ObjectMapper mapper) {
         this.projects = projects;
+        this.workspace = workspace;
         this.database = database;
         this.mapper = mapper;
     }
 
     @Transactional(readOnly=true)
     public Canvas get(UUID projectId) {
-        if (!projects.existsById(projectId)) throw missing();
+        if (!projects.existsByIdAndWorkspaceHash(projectId, workspace.hash())) throw missing();
         return read(projectId);
     }
 
@@ -39,7 +41,7 @@ public class CanvasService {
     @Transactional
     public Canvas save(UUID projectId, SaveCanvas body) {
         // The project lock also serializes two first-time canvas inserts.
-        projects.lockById(projectId).orElseThrow(CanvasService::missing);
+        projects.findLockedByIdAndWorkspaceHash(projectId, workspace.hash()).orElseThrow(CanvasService::missing);
         validate(body.pins());
         Canvas current = read(projectId);
         // A lost response can retry the identical committed write without incrementing twice.

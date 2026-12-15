@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping(value = "/api/projects", produces = "application/json")
-@CrossOrigin(origins = "${ripple.frontend-origin}")
 @Validated
 @ApiResponses({
     @ApiResponse(responseCode = "400", description = "Invalid request", content = @Content(schema = @Schema(implementation = ApiContracts.ApiError.class))),

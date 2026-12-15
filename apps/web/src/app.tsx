@@ -1,3 +1,4 @@
+import { apiOrigin } from './hosted'
 import { Overview } from './Overview'
 import { demoOnly } from './release'
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet } from '@tanstack/react-router'
@@ -12,11 +13,11 @@ function Connection() {
     queryKey: ['health'],
     queryFn: ({ signal }) => fetchHealth(signal),
     retry: false,
-    refetchInterval: 30_000,
+    refetchInterval: apiOrigin() ? false : 30_000,
     staleTime: 10_000,
   })
   const state = health.isPending ? 'pending' : health.isError ? 'error' : 'online'
-  const labels = { pending: 'Checking API', error: 'API unavailable', online: 'API connected' }
+  const labels = { pending: apiOrigin() ? 'Starting API…' : 'Checking API', error: 'API unavailable', online: 'API connected' }
   return <div className="connection">
     <span className={'status ' + state} role="status"><i aria-hidden="true" />{labels[state]}</span>
     {health.isError && <button disabled={health.isFetching} onClick={() => void health.refetch()}>Retry</button>}
@@ -40,6 +41,7 @@ function Projects() {
   const projects = useQuery({ queryKey: ['projects', page], queryFn: ({ signal }) => listProjects(page, signal), retry: false })
   return <section className="frame projects">
     <h1>Projects</h1>
+    {apiOrigin() && <p>Saved workbooks are linked to this browser. Clearing site data removes access. Use sample data only.</p>}
     <div className="demo-entry"><div><h2>Acquisition & runway</h2><p>Explore CAC, customer growth and monthly cash burn across three sheets.</p></div><Link to="/demo" className="action">Open demo</Link></div>
     <div className="project-list"><h2>Saved workbooks</h2>
       {projects.isPending && <p role="status">Loading saved projects…</p>}

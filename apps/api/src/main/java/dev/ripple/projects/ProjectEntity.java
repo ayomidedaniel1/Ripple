@@ -12,6 +12,7 @@ import java.util.UUID;
 public class ProjectEntity {
     @Id private UUID id;
     @Column(nullable = false, length = 120) private String name;
+    @Column(nullable = false, updatable = false) private String workspaceHash = "local";
     private UUID headRevisionId;
     @Column(nullable = false) private long revisionNumber;
     @Column(nullable = false, updatable = false) private Instant createdAt;

@@ -1,3 +1,4 @@
+import { apiOrigin, workspaceHeaders } from './hosted'
 import type { components } from './api-schema'
 import { parseSnapshot } from './workbook/snapshot'
 import type { WorkbookSnapshot } from './workbook/snapshot'
@@ -15,7 +16,11 @@ export class ApiFailure extends Error {
 }
 
 export async function request<Response>(path: string, options?: RequestInit): Promise<Response> {
-  const response = await fetch('/api' + path, { ...options, headers: { Accept: 'application/json', 'Content-Type': 'application/json' } })
+  const response = await fetch(apiOrigin() + '/api' + path, {
+    ...options,
+    redirect: 'error',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...await workspaceHeaders() },
+  })
   if (!response.ok) {
     const error: unknown = await response.json().catch(() => null)
     if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {

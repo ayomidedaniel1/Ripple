@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "corepack pnpm install --frozen-lockfile",
+  "buildCommand": "corepack pnpm --filter @ripple/web build",
+  "outputDirectory": "apps/web/dist",
+  "rewrites": [
+    { "source": "/demo", "destination": "/index.html" },
+    { "source": "/projects", "destination": "/index.html" },
+    { "source": "/projects/:projectId", "destination": "/index.html" }
+  ]
+}

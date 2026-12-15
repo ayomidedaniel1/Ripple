@@ -51,6 +51,7 @@ public class ScenarioService {
     }
     public Draft get(UUID project, UUID id) { return read(project,id,false); }
     private Draft read(UUID project, UUID id, boolean lock) {
+        projects.get(project);
         return db.query("select * from scenarios where project_id=? and id=?"+(lock?" for update":""),
             (row,i)->new Draft(summary(row),decode(row.getString("snapshot"))),project,id).stream().findFirst()
             .orElseThrow(()->new ApiException(HttpStatus.NOT_FOUND,"NOT_FOUND","Scenario was not found."));

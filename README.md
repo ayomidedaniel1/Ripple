@@ -110,7 +110,28 @@ Playwright starts or reuses the development web server. Start the Java API first
 
 **Public demo.** Serve only `apps/web/dist-demo` at the origin root behind HTTPS. The [static Nginx configuration](deploy/public.conf) handles deep links and rejects API routes. Use Vite preview only for local checks. Publish the complete directory atomically and retain the previous build for rollback.
 
-**Trusted full stack.** The API has no sign-in or per-user isolation. Anyone with access can read and change shared projects. Keep it on a trusted network. Build the frontend and boot JAR first, then run the following from a POSIX shell.
+### Hosted workspaces on Vercel, Render and Neon
+
+The full build connects directly to the Spring API over HTTPS. Each browser generates a random bearer key stored in local storage on the frontend origin. The database holds its SHA-256 hash. Sharing a project URL does not grant access. Clearing site data, switching browsers or changing the frontend domain removes access to existing workbooks. Use sample data only. There is no account recovery or quota per visitor.
+
+1. Create a Neon Free PostgreSQL project. Choose a region close to the API. In **Connect**, select the direct connection with pooling off. Keep the database role, password, hostname and database name available for Render.
+2. In Render, create a **Free Web Service** from the repository on `master`. Set the root directory to `apps/api`, runtime to Docker and Dockerfile path to `./Dockerfile`. Keep the default TCP health check so periodic probes do not query a sleeping database. Set the variables below and deploy. The image selects the hosted profile, listens on Render’s port and runs Flyway. Open `/api/health` on the service URL and check for `UP`.
+3. In Vercel, import the repository from `master` with **Other**, repository root `./` and Node.js **24.x**. Set `VITE_API_ORIGIN` to the Render HTTPS origin without a path or trailing slash. Leave build overrides off. [vercel.json](vercel.json) runs the full build and serves `apps/web/dist`. The API origin is public. Never place database credentials in Vercel.
+4. Copy the stable Vercel production origin back into Render as `FRONTEND_ORIGIN`. Redeploy the API and use that exact production domain. Other origins, including preview URLs, do not have access. Changing the API URL requires rebuilding the frontend.
+5. Save a project, reload, branch a scenario, pin a result and discard the scenario. An incognito window should show an empty list and deny access to the saved URL. A direct request to `/api/projects` without credentials should return 401.
+
+| Render variable | Value |
+| --- | --- |
+| `JDBC_DATABASE_URL` | `jdbc:postgresql://HOST:5432/DATABASE?sslmode=verify-full&sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` using the direct Neon hostname |
+| `DB_USER` | Neon role |
+| `DB_PASSWORD` | Neon password, stored as a Render secret |
+| `FRONTEND_ORIGIN` | Exact HTTPS frontend origin without a trailing slash. Use `https://pending.invalid` until the domain exists. |
+
+Free services have usage limits. The first request after inactivity can be slow. Wait for **API connected** or retry. Monitor storage because each saved revision persists a full snapshot. Use the free plans without paid add-ons, overages or automatic upgrades.
+
+### Private Docker Compose installation
+
+**Trusted full stack.** The default private configuration has no sign-in or per-user isolation. Anyone with access can read and change shared projects. Keep it on a trusted network. Build the frontend and boot JAR first, then run the following from a POSIX shell.
 
 ```sh
 pnpm build

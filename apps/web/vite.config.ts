@@ -7,6 +7,12 @@ import { defineConfig } from 'vitest/config'
 const envDir = fileURLToPath(new URL('../../', import.meta.url))
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, envDir, 'API_')
+  if (process.env.VERCEL === '1' && mode === 'production') {
+    const origin = process.env.VITE_API_ORIGIN
+    if (!origin || !origin.startsWith('https://') || new URL(origin).origin !== origin) {
+      throw new Error('Set VITE_API_ORIGIN to the HTTPS API origin without a trailing slash or path.')
+    }
+  }
   return {
     envDir,
     plugins: [react(), tailwind()],
