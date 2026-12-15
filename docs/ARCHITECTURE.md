@@ -1,18 +1,38 @@
 # Ripple architecture
 
-The first durable slice is **open the seed → edit an assumption → save a revision → reload the same workbook**. It establishes both sources of truth early. Univer owns the live workbook and all calculated results. PostgreSQL, accessed through the Java API, owns committed revisions. The relationship between a formula and a cell can explain a change only after Ripple observes the values on both sides of the edit.
+## Release architecture
+
+```mermaid
+flowchart TD
+  P[Public Nginx · dist-demo] -->|HTML and static assets| B[React · TanStack Router]
+  N[Trusted Nginx · dist] -->|HTML and static assets| B
+  B -->|/demo| W[WorkbookAdapter · Univer Sheets Core 1.5.2]
+  W -->|Resolved static ranges| D[DependencyIndex · React Flow]
+  W -->|Settled observations| I[Impact Inspector]
+  W -->|Selected addresses and settled values| C[Impact Canvas · Recharts]
+  I -->|Selected path| D
+  B -->|Trusted build only| Q[TanStack Query · typed client]
+  Q -->|Same-origin /api| N
+  N -->|Private network| J[Spring Boot · Web and Validation]
+  J --> S[Transactional project, scenario and canvas services]
+  S --> R[Spring Data JPA and JdbcTemplate]
+  R --> G[(PostgreSQL · JSONB)]
+  F[Flyway V1 to V3] --> G
+```
+
+The public build creates the seed in memory. Only the trusted build fetches and stores projects. Both use the same calculation engine and the same investigation components. The landing preview uses captures of the trusted build and identifies them as such. The browser never sends an edit to Java for formula evaluation.
 
 ## Components and boundaries
 
 | Component | Owns | Boundary |
 | --- | --- | --- |
-| Vite + React workspace | Routing, workspace panels, keyboard focus, loading and recovery | TanStack Router Vite plugin before React's plugin. Lazy-load the editor route. In development proxy relative `/api` requests to Spring. In production serve static assets with SPA fallback and route `/api/*` to Java before that fallback. [Router integration](https://tanstack.com/router/latest/docs/installation/with-vite) · [Vite proxy](https://vite.dev/config/server-options.html) |
+| Vite + React workspace | Routing, workspace panels, keyboard focus, loading and recovery | Code-defined TanStack Router routes. Lazy-load the editor route. In development proxy relative `/api` requests to Spring. In production serve static assets with SPA fallback and route `/api/*` to Java before that fallback. [Router integration](https://tanstack.com/router/latest/docs/installation/with-vite) · [Vite proxy](https://vite.dev/config/server-options.html) |
 | Workbook adapter | One active Univer instance, disposable observers, addresses, typed reads, edits, capture and restore | Exchange detached data with React. Preserve native keyboard behavior. Route unmount, workbook switch and scenario discard invalidate pending reads. [SDK evidence and spike](FEASIBILITY.md) |
 | Investigation state | Baseline observations, query scope, edge coverage, current applied generation | React Flow consumes a bounded neighborhood. Inspector and Recharts pins consume the same observed result set. Keep editing and cell rendering inside Univer. |
 | API client | Typed HTTP, retry state, query invalidation | Generate request/response types from versioned OpenAPI. TanStack Query caches metadata and immutable revisions by ID. A refetch must never overwrite a dirty editor. |
 | Spring Boot + PostgreSQL | Validate snapshot envelopes, persist revisions and scenario state, control concurrency | Spring Web controllers, validation, transactional services, Spring Data JPA, Flyway. Keep workbook JSON opaque to business logic. Local Compose database. [Spring Data guide](https://spring.io/guides/gs/accessing-data-jpa/) |
 
-The verified implementation uses JDK 21, Spring Boot 3.5.16 and Gradle wrapper 8.14.3. JDK 21 is the project-approved fallback because this machine's system Java is 17 and no JDK 25 was installed. Verification used portable Temurin 21.0.13+9. [Spring Boot 3.5 requirements](https://docs.spring.io/spring-boot/3.5/system-requirements.html) · [Gradle JVM matrix](https://docs.gradle.org/current/userguide/compatibility.html)
+The API targets Java 21, Spring Boot 3.5.16 and Gradle wrapper 9.7.1. The [release runbook](../release/README.md) covers both distributions, readiness and rollback.
 
 ## Dependency indexing implemented in Prompt 06
 
@@ -20,16 +40,16 @@ The workbook adapter exports detached typed dependency data derived from live fo
 
 Selections and author edits debounce, await applied calculations, and invalidate stale query publication. Resolved dependencies cache against a formula/sheet signature. Formula changes rebuild the bounded index. Rectangle nodes preserve large-range structure. Dynamic expressions make analysis incomplete across the workbook, even outside the displayed neighborhood. [Exact bounds and evidence](LIMITATIONS.md) document the current conservative grammar and browser tests. Impact comparisons remain a separate milestone.
 
-## Snapshot contract and proposed schema
+## Snapshot contract and storage
 
 The wire envelope contains a Ripple schema version, exact Univer version and workbook object. Validate supported envelope version, required identifiers, sheet-order consistency, JSON shape and size before persistence or mounting. Bound request bytes before full parsing, and bound depth, sheets and populated cells. Set numeric limits from the seed size and measured restore costs, then test just below and above them. Return a readable unsupported-version error on reopen. Persist complete native resources and formatting with the workbook.
 
-| Introduce | Table | Keys and constraints |
+| Milestone | Table | Keys and constraints |
 | --- | --- | --- |
 | 05 | projects | UUID id, name, created/updated timestamps, nullable head revision ID and revision number. A new empty project has no head. |
 | 05 | workbook_revisions | Client UUID id doubles as the retry key, project FK, parent revision, sequence, envelope metadata, JSONB workbook and creation time. Immutable rows. Unique (project, sequence). Same-project head and parent references. |
-| 08 | scenario | UUID id, project FK, immutable base revision FK, name, version, draft envelope, state, optional applied revision FK. Base/applied revision belong to the same project. Applied revision records scenario provenance. |
-| 09 | canvas_pin | UUID id, project FK, sheet ID, bounded coordinates/range, metric/chart kind, order and configuration. Resolve values against the selected revision or draft on load. Deleted sheets yield unavailable pins. |
+| 08 | scenarios | UUID id, project FK, immutable base revision FK, name, version, draft envelope, state, optional applied revision FK. Base/applied revision belong to the same project. Applied revision records scenario provenance. |
+| 09 | impact_canvases | One versioned JSONB layout per project. Store ordered pins and resolve values against the open workbook. |
 
 ### Implemented in Prompt 05
 
@@ -41,18 +61,18 @@ GET /api/projects accepts page (zero-based) and size (1–100, default 25) and r
 
 The web editor fetches its project/head once on entry and keeps the live workbook locally. Background metadata refetch cannot replace the editor. A pending save retains its immutable request ID and snapshot after a network failure. Newer edits keep their unsaved state when an older receipt arrives. Validation failures allow a corrected snapshot to be captured again. Conflict recovery opens the saved project for review or explicitly creates a separate project. Snapshot capture/restore remains an adapter capability. The editor's save controls now use the Java API.
 
-The live OpenAPI document is /api/openapi. [Exported schema](../apps/api/openapi.json) and [generated TypeScript](../apps/web/src/api-schema.d.ts) describe the boundary. Default integration tests start Testcontainers PostgreSQL. The owner approved an explicit native PostgreSQL test URL for this environment, whose Docker engine is unavailable. [HTTP suite](../apps/api/src/test/java/dev/ripple/ProjectPersistenceTest.java) · [Browser save/reload suite](../apps/web/e2e/persistence.spec.ts)
+Development exposes /api/openapi. [Exported schema](../apps/api/openapi.json) and [generated TypeScript](../apps/web/src/api-schema.d.ts) describe the boundary. Default integration tests start Testcontainers PostgreSQL. The owner approved an explicit native PostgreSQL test URL for this environment, whose Docker engine is unavailable. [HTTP suite](../apps/api/src/test/java/dev/ripple/ProjectPersistenceTest.java) · [Browser save/reload suite](../apps/web/e2e/persistence.spec.ts)
 
-## Proposed HTTP operations
+## HTTP operations
 
 | Prompt | Operation | Outcome |
 | --- | --- | --- |
 | 03 | GET /api/health | Minimal connectivity response used by the routed web client. |
 | 05 | POST/GET /api/projects, GET /api/projects/{id} | Create/list metadata or return the project head. Lists omit snapshot bodies. |
 | 05 | POST /api/projects/{id}/revisions, GET /api/projects/{id}/revisions/{revisionId} | Submit snapshot, expected head (nullable for first save) and request key. Read an immutable revision by ID. |
-| 08 | POST/GET /api/projects/{id}/scenarios, GET/PATCH/DELETE an individual scenario | Branch from a revision, list, resume, version-check draft saves/renames or discard. |
+| 08 | POST/GET /api/projects/{id}/scenarios, GET an individual scenario and POST to its /save or /discard subroute | Branch from a revision, list, resume, version-check draft saves/renames or discard. |
 | 08 | POST /api/projects/{id}/scenarios/{scenarioId}/apply | Compare expected draft version and project head to the scenario base. Create a new revision and record the applied state in one transaction. |
-| 09 | GET/PUT /api/projects/{id}/canvas | Read or version-check the ordered pin configuration. |
+| 09 | GET/POST /api/projects/{id}/canvas | Read or version-check the ordered pin configuration. |
 
 Serialize competing revision writes on the project row. Within one transaction check an existing request key first, compare the expected head, insert a revision and advance the head. An identical retry returns the original receipt. Reusing a key for different content or competing with a changed head yields 409. Scenario apply checks and locks the project and scenario in a consistent order. On conflict preserve the draft for review. Dirty state clears only when the acknowledged save still matches the editor generation.
 
@@ -84,7 +104,7 @@ These are proposed responsibilities. The repository currently contains no Ripple
 
 | Java/Spring term | Familiar TypeScript/Node concept | What to look for in Ripple |
 | --- | --- | --- |
-| Controller, `@RestController` | An Express router with JSON serialization | Maps HTTP input to a typed request and calls a service. Read the future health controller first. |
+| Controller, `@RestController` | An Express router with JSON serialization | Maps HTTP input to a typed request and calls a service. Read HealthController first. |
 | DTO and record | Wire type and a small data constructor | A DTO describes the HTTP shape. A Java record supplies a constructor and accessors at runtime. Its component references are final, so nested mutable data still needs care. |
 | Validation, `@Valid` | Running a schema validator at a route boundary | Checks the decoded DTO before business rules. A valid JSON shape can still conflict with the current head. |
 | Service, constructor injection | A use-case function receiving its database dependency | Spring constructs the service with its repository. The revision service owns expected-head and retry semantics. |

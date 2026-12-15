@@ -13,3 +13,5 @@ docs/
 .impeccable/
 # Local agent progress notes
 /[Ss][Tt][Aa][Tt][Uu][Ss].[Mm][Dd]
+
+dist-demo/

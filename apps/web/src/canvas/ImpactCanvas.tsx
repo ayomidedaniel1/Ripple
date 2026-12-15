@@ -1,3 +1,4 @@
+import { demoOnly } from '../release'
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, useReducedMotion } from 'motion/react'
@@ -83,7 +84,7 @@ export function ImpactCanvas({ inert = false, adapter, baseline, projectId, base
       if (result.issue) throw new Error(result.issue)
       if (pins.some(p => p.workbookId === pin.workbookId && p.sheetId === pin.sheetId && p.address === pin.address && p.view === view))
         throw new Error('That source and view are already pinned.')
-      setDraft([...pins, pin]); setMessage('Pin added. Save canvas to keep it after reload.')
+      setDraft([...pins, pin]); setMessage(demoOnly ? 'Pin added for this session.' : 'Pin added. Save canvas to keep it after reload.')
     } catch (error) { setMessage(error instanceof Error ? error.message : String(error)) }
   }
   function update(index: number, patch: Partial<Pin>) {
@@ -97,8 +98,9 @@ export function ImpactCanvas({ inert = false, adapter, baseline, projectId, base
     <div className="canvas-heading">
       <div><h2>Impact Canvas</h2><p>{baselineLabel} compared with {currentLabel}. Sources follow sheet IDs and cell addresses.</p></div>
       <div className="canvas-actions">
+        {demoOnly ? <span>Session only</span> : <>
         <span role="status">{loading ? 'Loading canvas layout…' : saved.isError ? 'Saved layout unavailable' : save.isPending ? 'Saving canvas…' : draft !== null ? 'Unsaved canvas layout' : projectId ? 'Canvas layout saved' : 'Preview only · save a project to keep pins'}</span>
-        <button disabled={disabled || !projectId || !saved.data || draft === null} onClick={() => save.mutate({ expectedVersion: saved.data!.version, schemaVersion: 1, pins })}>Save canvas</button>
+        <button disabled={disabled || !projectId || !saved.data || draft === null} onClick={() => save.mutate({ expectedVersion: saved.data!.version, schemaVersion: 1, pins })}>Save canvas</button></>}
       </div>
     </div>
     <div className="canvas-composer">
@@ -143,7 +145,7 @@ export function ImpactCanvas({ inert = false, adapter, baseline, projectId, base
           results[index] && <PinContent pin={pin} result={results[index]} baselineLabel={baselineLabel} currentLabel={currentLabel} />}
       </motion.article>)}
     </div>
-    <p className="canvas-note">Layout is shared across this project's scenarios. Save workbook edits separately. Inserting or deleting rows can change what an address refers to; review pins after structural edits.</p>
+    {!demoOnly && <p className="canvas-note">Layout is shared across this project's scenarios. Save workbook edits separately. Inserting or deleting rows can change what an address refers to; review pins after structural edits.</p>}
   </section>
 }
 

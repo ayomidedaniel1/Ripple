@@ -6,6 +6,7 @@
     "dev": "vite",
     "lint": "oxlint src e2e vite.config.ts playwright.config.ts --deny-warnings",
     "typecheck": "tsc --noEmit",
+    "build:demo": "tsc --noEmit && vite build --mode demo --outDir dist-demo",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "test:e2e": "playwright test",

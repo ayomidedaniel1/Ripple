@@ -1,3 +1,5 @@
+import { Overview } from './Overview'
+import { demoOnly } from './release'
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet } from '@tanstack/react-router'
 import type { RouterHistory } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -26,26 +28,11 @@ function Layout() {
     <a className="skip" href="#main">Skip to content</a>
     <header className="site-header"><div className="frame header-inner">
       <Link to="/" className="wordmark" aria-label="Ripple home">Ripple<span>.</span></Link>
-      <nav aria-label="Main"><Link to="/" activeOptions={{ exact: true }}>Overview</Link><Link to="/projects">Projects</Link></nav>
-      <Connection />
+      <nav aria-label="Main"><Link to="/" activeOptions={{ exact: true }}>Overview</Link>{!demoOnly && <Link to="/projects">Projects</Link>}</nav>
+      {demoOnly ? <span className="connection status">Browser demo</span> : <Connection />}
     </div></header>
     <main id="main" tabIndex={-1}><Outlet /></main>
   </>
-}
-
-function Overview() {
-  return <section className="overview"><div className="frame editorial">
-    <div className="hero-copy">
-      <h1>What changes<br />when <em>CAC</em> rises?</h1>
-      <p>Trace a spreadsheet assumption to the numbers that depend on it.</p>
-      <Link to="/projects" className="action">Open projects <span aria-hidden="true">↗</span></Link>
-    </div>
-    <figure className="formula-figure">
-      <figcaption>Formula anatomy <span>Example</span></figcaption>
-      <div className="equation"><span>=</span>B4 <span>*</span> C4</div>
-      <dl><div><dt>B4</dt><dd>Cost per acquisition</dd></div><div><dt>C4</dt><dd>New customers</dd></div><div className="result"><dt>D4</dt><dd>Acquisition spend</dd></div></dl>
-    </figure>
-  </div></section>
 }
 
 function Projects() {
@@ -69,9 +56,9 @@ function Projects() {
 
 const root = createRootRoute({ component: Layout, notFoundComponent: () => <section className="frame projects"><h1>Page unavailable</h1><Link to="/">Return to overview</Link></section> })
 const home = createRoute({ getParentRoute: () => root, path: '/', component: Overview })
-const projects = createRoute({ getParentRoute: () => root, path: '/projects', component: Projects })
+const projects = createRoute({ getParentRoute: () => root, path: '/projects', component: demoOnly ? Overview : Projects })
 const demo = createRoute({ getParentRoute: () => root, path: '/demo', component: lazyRouteComponent(() => import('./workbook/Editor'), 'Editor') })
-const projectEditor = createRoute({ getParentRoute: () => root, path: '/projects/$projectId', component: lazyRouteComponent(() => import('./ProjectEditor'), 'ProjectEditor') })
+const projectEditor = createRoute({ getParentRoute: () => root, path: '/projects/$projectId', component: demoOnly ? Overview : lazyRouteComponent(() => import('./ProjectEditor'), 'ProjectEditor') })
 export function makeRouter(history?: RouterHistory) {
   return createRouter({ routeTree: root.addChildren([home, projects, demo, projectEditor]), history })
 }

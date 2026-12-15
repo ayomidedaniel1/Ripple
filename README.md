@@ -4,7 +4,21 @@
 
 Ripple is an interactive spreadsheet debugger and scenario explorer built with the open-source **Univer Office SDK**. It helps people answer: **“If I change this cell, what else changes, and why?”**
 
-> **Persistence milestone.** Open Projects → Open demo, edit the acquisition model and choose Save revision. Saved projects reopen through the Java API and PostgreSQL with formulas and formatting intact. Saves retain immutable history and reject a stale expected revision.
+## Try Ripple without an account
+
+From the repository root, run `pnpm install --frozen-lockfile`, then `pnpm build:demo` and `pnpm --filter @ripple/web exec vite preview --outDir dist-demo --port 4190`. Open [the local demo](http://localhost:4190/) and choose **Try demo**. No Java service, database or signup is needed for the browser-only version. Reloading resets the workbook.
+
+1. Choose **Set CAC to $150**. The synthetic model keeps the customer target at 100.
+2. Find **Financials!B8** in Impact Inspector and choose **Show path**. Follow acquisition spend into the profit formula.
+3. Select **Profit**, then **Pin selected cells** in Impact Canvas. The original monthly loss of $5,000 becomes $8,000. On a narrow screen use Inspect and Canvas to switch views.
+
+Home offers three selectable captures from the running app. [Dependency path](apps/web/public/preview/path.png) · [Saved scenario](apps/web/public/preview/scenario.png) · [Impact Canvas](apps/web/public/preview/canvas.png) · [Desktop](release/screens/home-1440.png) · [Phone](release/screens/home-390.png) · [Pinned chart](release/screens/pin-390.png)
+
+**For saved work**, use the trusted [full stack](release/README.md). Save revision → Open saved project → Branch saved revision. Edit the draft, save it and refresh. Discard returns to the project or apply creates a new revision. The API has no account isolation. Keep the full service private and use synthetic data for demonstrations.
+
+[Release and troubleshooting guide](release/README.md) · [Architecture diagram](docs/ARCHITECTURE.md) · [75-second demo](release/DEMO.md) · [Case study outline](release/CASE-STUDY.md)
+
+**Local release verification, 15 December 2026.** Frozen installation, lint, typechecking, 79 unit tests, both production builds and 16 Java integration tests passed. Chrome passed 29 development cases, two private release cases and one static release case. The private runtime used Java 21 with PostgreSQL 18.3. The release has not been published. The editor chunk is about 1.86 MB compressed. Flyway warns that its tested PostgreSQL range ends at 17. Windows, hosted CI and full screen-reader coverage were not verified in this run.
 
 The Dependency Explorer now reads real SDK dependency ranges. Open the demo, select CAC or Profit, switch Inputs / Dependents, hover a node to highlight its path, and click a node or reference-list address to select it in Univer. Tab and Enter work on the reference list. Arrow keys then continue in the native grid. Zoom and Fit controls handle larger views. Selected node identity exposes the workbook/sheet/address identifier.
 
@@ -37,7 +51,7 @@ Open a seeded multi-sheet business model. Change customer acquisition cost. Ripp
 ## Non-goals for MVP
 No AI chat, universal Excel compatibility, native charts, commercial SDK extensions, multiplayer editing, file import/export guarantees, arbitrary visual dashboard builder, autonomous recommendations, mobile spreadsheet editing, or full support for every Excel formula. Features beyond the verified SDK subset must be marked unsupported.
 
-## Proposed technical stack
+## Technical stack
 | Layer | Tooling | Responsibility |
 | --- | --- | --- |
 | Frontend | Vite, React, strict TypeScript, TanStack Router + Query | Application UI, data fetching, navigation |
@@ -45,14 +59,14 @@ No AI chat, universal Excel compatibility, native charts, commercial SDK extensi
 | Graph | `@xyflow/react` | Dependency navigation and change paths |
 | Visualizations | Recharts, Motion | Small impact charts, metric transitions |
 | Design | Tailwind CSS, accessible primitives | Responsive UI and interaction patterns |
-| API | Java (prefer Java 25 LTS if available), Spring Boot, Gradle | Projects, snapshots, scenarios, revisions, validation |
+| API | Java 21, Spring Boot, Gradle | Projects, snapshots, scenarios, revisions, validation |
 | Data | PostgreSQL, Flyway, Spring Data JPA | Persistent project and workbook versions |
 | Integration | OpenAPI-generated TS types when practical | Typed frontend/backend contract |
 | Quality | Vitest, Testing Library, Playwright, JUnit 5, Testcontainers | Functional and regression verification |
 
 Java runs the API; Univer runs inside the web application. Java does **not** reimplement or calculate the workbook formulas.
 
-## Intended repository structure
+## Repository structure
 ```text
 ripple/
 ├── apps/
@@ -61,12 +75,12 @@ ripple/
 ├── docs/                       # Architecture/design/testing notes produced by implementation
 ├── AGENTS.md
 ├── PROMPTS.md                 # Codex runbook: one prompt at a time
-├── STATUS.md                  # Actual progress, tests, blockers
+├── release/                    # Private stack, static host and demo materials
 ├── README.md
 ├── pnpm-workspace.yaml
 └── compose.yaml                # PostgreSQL for local development
 ```
-The structure may evolve with evidence. Do not create empty directories just to match a diagram.
+Local verification notes are kept in the ignored STATUS.md.
 
 ## Primary workflows and acceptance criteria
 **Explore:** load a real workbook, select formula/input cells, view verified upstream/downstream dependencies and navigate to their sources. Cross-sheet links and absolute/relative references must be explicitly tested. Mark unsupported or partial coverage rather than asserting completeness.
@@ -93,7 +107,7 @@ Follow `PROMPTS.md`, one numbered prompt at a time. The prompts cover discovery,
 Use Node 24, pnpm 12.21.0, JDK 21 and PostgreSQL. The Gradle 9.7.1 wrapper is included. Set `JAVA_HOME` to the JDK 21 installation. Commands below run in PowerShell from the repository root. On POSIX use `pnpm` and `sh apps/api/gradlew` in place of the Windows launchers.
 
 1. Copy `.env.example` to `.env` for local overrides. Defaults use PostgreSQL database/user `ripple`, local password `ripple_local`, host port 5433, API port 8080 and frontend origin `http://localhost:5173`.
-2. With Docker Engine and Compose available, start PostgreSQL using `docker compose up -d --wait postgres`. Alternatively point the API at a dedicated local PostgreSQL database using the POSTGRES settings in `.env`. Flyway applies V1 to create projects and workbook revisions. Hibernate validates that its mappings match that schema.
+2. With Docker Engine and Compose available, start PostgreSQL using `docker compose up -d --wait postgres`. Alternatively point the API at a dedicated local PostgreSQL database using the POSTGRES settings in `.env`. Flyway applies V1 through V3 for revisions, scenarios and canvas layouts. Hibernate validates that its mappings match that schema.
 3. Install dependencies and start the API:
 
 ```powershell
@@ -105,6 +119,7 @@ pnpm.cmd install --frozen-lockfile
 
 ```powershell
 curl.exe -i http://localhost:8080/api/health
+pnpm.cmd lint
 pnpm.cmd typecheck
 pnpm.cmd test
 pnpm.cmd build
@@ -204,7 +219,7 @@ In Node this resembles an explicit transaction callback with parameterized SQL a
 **Ten-minute conflict exercise.** On a disposable local project, replace the IDs and port in these PowerShell commands:
 
 ```powershell
-$root = 'http://localhost:8081/api/projects/PROJECT_ID/scenarios'
+$root = 'http://localhost:8080/api/projects/PROJECT_ID/scenarios'
 $draft = Invoke-RestMethod -Method Post -Uri $root -ContentType 'application/json' -Body '{"baseRevisionId":"REVISION_ID","name":"Concurrency exercise"}'
 curl.exe -i "$root/$($draft.id)"
 curl.exe -i -H 'Content-Type: application/json' --data-raw '{"version":99}' "$root/$($draft.id)/discard"
@@ -236,9 +251,9 @@ The HTTP request flows through `CanvasController` → validated record DTO → `
 **Ten-minute exercise.** On a disposable project with no pins, read its version, save an empty layout, then try a stale version with different content. Observe 409, inspect `CanvasTest.concurrentFirstWritersCannotOverwriteEachOther`, and locate the check that prevents overwrite. Change an address to `A1:B2` and verify HTTP 400 instead. The API only validates references/configuration; the browser verifies source existence and numeric compatibility against the open SDK workbook.
 
 ```powershell
-curl.exe -i http://localhost:8081/api/projects/PROJECT_ID/canvas
+curl.exe -i http://localhost:8080/api/projects/PROJECT_ID/canvas
 # For a new canvas only (expectedVersion must match the GET response):
-curl.exe -i -H 'Content-Type: application/json' --data-raw '{"expectedVersion":0,"schemaVersion":1,"pins":[]}' http://localhost:8081/api/projects/PROJECT_ID/canvas
+curl.exe -i -H 'Content-Type: application/json' --data-raw '{"expectedVersion":0,"schemaVersion":1,"pins":[]}' http://localhost:8080/api/projects/PROJECT_ID/canvas
 pnpm.cmd --filter @ripple/web test:e2e canvas.spec.ts
 ```
 
@@ -258,7 +273,7 @@ Read [ApiErrors](apps/api/src/main/java/dev/ripple/projects/ApiErrors.java), [Ap
 
 A revision request flows through ProjectController validation → ProjectService transaction → ProjectRepository/RevisionRepository → PostgreSQL. A stale expected revision throws ApiException; advice returns 409; the client preserves the open workbook and offers review or save-as-copy. A database access failure maps to 503 with retry guidance. The new navigation confirmation protects that retained local work. No Java formula calculation or new API schema was introduced in Prompt 10.
 
-**Five-minute exercise.** Run `curl.exe -i http://localhost:8081/api/projects/not-a-uuid`. Expect 400, find the `MethodArgumentTypeMismatchException` handler, and compare it with the invalid-identifier assertion in [ProjectPersistenceTest](apps/api/src/test/java/dev/ripple/ProjectPersistenceTest.java). Then inspect the stale-write browser case in `apps/web/e2e/persistence.spec.ts`: identify why 409 offers review rather than silently retrying with the newest revision ID. Do not change the expected version to bypass the conflict.
+**Five-minute exercise.** Run `curl.exe -i http://localhost:8080/api/projects/not-a-uuid`. Expect 400, find the `MethodArgumentTypeMismatchException` handler, and compare it with the invalid-identifier assertion in [ProjectPersistenceTest](apps/api/src/test/java/dev/ripple/ProjectPersistenceTest.java). Then inspect the stale-write browser case in `apps/web/e2e/persistence.spec.ts`: identify why 409 offers review rather than silently retrying with the newest revision ID. Do not change the expected version to bypass the conflict.
 
 ## Engineering principles
 
@@ -278,4 +293,4 @@ A revision request flows through ProjectController validation → ProjectService
 - Univer contribution guide: https://github.com/dream-num/univer/blob/dev/CONTRIBUTING.md
 
 ## Open-source contribution plan
-After Ripple MVP is stable, document concrete Univer shortcomings with minimal reproducible examples, tests, and version information. Check upstream issues and discuss improvements before opening focused PRs. Contributing upstream is a **later phase**, not a Ripple milestone.
+Start with keyboard focus after external range activation in Univer 1.5.2. In Chrome the project-name input retained focus after selecting Financials B8. Ripple currently targets a mount-specific canvas selector to restore ArrowDown and F2. Reproduce against the current upstream version and ask for a documented public focus handoff before proposing an API change. No upstream submission has been made.

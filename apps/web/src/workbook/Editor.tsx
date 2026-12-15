@@ -1,3 +1,4 @@
+import { demoOnly } from '../release'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { WorkbookAdapter } from './adapter'
 import type { CellObservation } from './adapter'
@@ -30,6 +31,19 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
   const [status, setStatus] = useState('Loading workbook…')
   const [ready, setReady] = useState(false)
   const [scenarioBusy, setScenarioBusy] = useState(false)
+  const [guideError, setGuideError] = useState('')
+  const [trying, setTrying] = useState(false)
+  async function tryCost() {
+    if (!editor || trying || generation.current !== 0) return
+    setTrying(true)
+    setGuideError('')
+    try {
+      await editor.setValue(metrics[0], 150)
+      setMode('inspect')
+    } catch {
+      setGuideError('Check Cost Inputs!B4 in the sheet before continuing.')
+    } finally { setTrying(false) }
+  }
   const [mode, setMode] = useState<'sheet' | 'inspect' | 'canvas'>('sheet')
   const [scenarioDirty, setScenarioDirty] = useState(false)
   const bypass = useRef(false)
@@ -148,13 +162,20 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
     {blocker.status === 'blocked' && <ConfirmDialog title="Leave unsaved work?" confirmLabel="Leave without saving" onConfirm={blocker.proceed} onCancel={blocker.reset}><p>Workbook, scenario or canvas changes may not be saved. Stay here to save them before leaving.</p></ConfirmDialog>}
     <div className="workbook-toolbar">
       <div><h1>{saving.project?.name ?? 'Acquisition & runway'}</h1><p>{status}</p></div>
-      {!scenario && <div className="workbook-actions" inert={scenarioBusy}>
+      {!demoOnly && !scenario && <div className="workbook-actions" inert={scenarioBusy}>
         {!saving.nameLocked && <label className="project-name">Project name<input maxLength={120} value={saving.name} onChange={event => saving.setName(event.target.value)} /></label>}
         <span role="status" data-testid="save-status">{saving.busy ? 'Saving revision…' : saving.project?.headRevisionId ? 'Revision ' + saving.project.revisionNumber + ' saved' + (saving.dirty ? ' · Unsaved changes' : '') : 'Unsaved workbook'}</span>
         <button disabled={!ready || saving.busy || Boolean(saving.error) || !saving.name.trim()} onClick={saving.save}>Save revision</button>
         {saving.project?.headRevisionId && <Link reloadDocument={saved?.project.id === saving.project.id} to="/projects/$projectId" params={{ projectId: saving.project.id }}>Open saved project</Link>}
       </div>}
     </div>
+    {!saved && !saving.project && <section className="demo-guide" aria-label="30-second walkthrough">
+      <strong>30-second walkthrough</strong>
+      {generation.current === 0 && <button disabled={!ready || trying} onClick={tryCost}>Set CAC to $150</button>}
+      <p>1. Change Cost Inputs!B4 from 120 to 150. 2. In Impact Inspector, find Financials!B8 and choose Show path. 3. Select Profit, then Pin selected cells in Impact Canvas.</p>
+      {demoOnly && <p>Changes stay in this tab. Reload to start over. Saved scenarios require the full app.</p>}
+      {guideError && <p role="alert">{guideError}</p>}
+    </section>}
     {ready && <><nav className="workspace-views" aria-label="Workspace views">
       {(['sheet','inspect','canvas'] as const).map(view => <button key={view} aria-pressed={mode === view} onClick={()=>setMode(view)}>{view === 'sheet' ? 'Sheet' : view === 'inspect' ? 'Inspect' : 'Canvas'}</button>)}
     </nav><a className="canvas-jump" href="#impact-canvas" onClick={()=>setMode('canvas')}>Impact Canvas</a></>}
