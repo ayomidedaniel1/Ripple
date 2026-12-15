@@ -1,5 +1,6 @@
 "agents.md" 
 "prompts.md" 
+.DS_Store
 node_modules/
 dist/
 .gradle/

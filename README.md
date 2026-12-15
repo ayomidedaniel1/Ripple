@@ -118,13 +118,15 @@ $env:RIPPLE_TEST_JDBC_URL = "jdbc:postgresql://127.0.0.1:55432/ripple_p05_tests"
 .\apps\api\gradlew.bat -p apps/api test
 ```
 
-The native test path defaults to user `ripple` and password `ripple_local`. Override with RIPPLE_TEST_DB_USER and RIPPLE_TEST_DB_PASSWORD when needed. Remove RIPPLE_TEST_JDBC_URL from the terminal environment to use Testcontainers again. Native verification used PostgreSQL 18.1. Container execution remains unverified on this machine.
+The native test path defaults to user `ripple` and password `ripple_local`. Override with RIPPLE_TEST_DB_USER and RIPPLE_TEST_DB_PASSWORD when needed. Remove RIPPLE_TEST_JDBC_URL from the terminal environment to use Testcontainers again. Native verification used PostgreSQL 18.1. The repair tests also ran against PostgreSQL 18.3 in Testcontainers. Flyway validated all three migrations but warned that this PostgreSQL major was newer than its tested range.
 
 The demo opens with seed data even when the API is unavailable. Edit Cost Inputs!B4 to change CAC. Choose a project name and Save revision, then Open saved project. Reload that project URL to read its saved snapshot. Save failures retain the open editor and expose Retry save. The same revision ID is reused after a lost response. Edits made during the request stay marked unsaved. A conflict offers review in a new tab or saving a separate project. Each successful new save appends a revision.
 
 Stop the development servers with Ctrl+C and the Compose database with `docker compose stop postgres`. Its named volume retains data. A static frontend host must route `/api/*` to Java and other application paths to index.html.
 
-Run `pnpm.cmd --filter @ripple/web test:e2e` with the API available for save/reload, native editing, snapshot, dependency and clipboard checks. The checked-in Playwright configuration uses installed Microsoft Edge and starts Vite when needed. A running Vite instance is reused. The persistence tests create their own uniquely named projects. E2E_PORT and API_PORT can select isolated web/API ports. To use another Chromium installation, adjust the Playwright channel.
+Run `pnpm.cmd --filter @ripple/web test:e2e` with the API available for save/reload, native editing, snapshot, dependency and clipboard checks. Playwright looks for Chrome then Edge in /Applications on macOS, or Edge then Chrome in standard Windows install directories. Otherwise it uses Playwright Chromium. Install that fallback with `pnpm --filter @ripple/web exec playwright install chromium`. Set `E2E_BROWSER` to `chrome`, `msedge` or `chromium` to override detection. Keyboard tests use native platform shortcuts and wait for the copied value before pasting.
+
+The runner starts Vite or reuses the server on `E2E_PORT` (default 5173). When changing ports, set Spring's `FRONTEND_ORIGIN` to the same origin, for example `http://localhost:15192`, and use the same `API_PORT` for Spring and Vite. Use a dedicated local database because these tests create real projects and scenarios.
 
 The live OpenAPI document is at `/api/openapi`. Refresh the checked-in schema and generated web contracts after changing transport DTOs.
 
@@ -183,7 +185,11 @@ The actual [DependencyIndex](apps/web/src/dependencies/index.ts) uses `Map<strin
 
 Save the demo as a project and choose **Open saved project**, then **Branch saved revision**. The branch always starts from the persisted revision. Change CAC, inspect the baseline/current rows, rename the scenario and choose **Save scenario**. Refresh preserves the saved draft. **Discard scenario** asks for confirmation and returns to the unchanged project; **Apply scenario** creates a new immutable revision and retains the scenario's applied-revision link. Apply requires saved changes and an unchanged project head. A 409 preserves the open grid and provides a link to inspect the saved scenario in another tab; compare before reloading, since reload replaces local unsaved edits. This version does not merge conflicting drafts automatically.
 
-Scenario switching recreates the editor and loads detached snapshots. Inputs and calculation results remain in Univer 1.5.2. Java stores opaque, bounded snapshot JSON; it never recalculates formulas. Actions temporarily disable the grid to prevent editing during save/apply/discard. Saved drafts survive navigation; unsaved changes prompt on browser unload.
+Scenario switching recreates the editor from detached snapshots. While the draft and base revision load, Ripple disables workbook, scenario and canvas editing. A delayed SDK edit cancels the switch and keeps the current workbook open. Existing unsaved changes must be saved before switching. Univer 1.5.2 owns calculation. Java persists bounded JSON snapshots.
+
+When a branch response is lost, repeat **Branch saved revision** with the same name in the same editor. Ripple reuses the scenario ID for that attempt. Changing the name or reloading starts a new attempt. API clients can supply an optional UUID `id` on the branch request. The existing scenario primary key prevents duplicate inserts. A matching untouched draft returns the original receipt. A changed or closed draft returns 409. Clients omitting the ID still receive a server-generated ID and cannot safely replay the request.
+
+Save, apply and discard retain their version checks. A retry after a successful commit with a lost response returns 409. Review the saved state before taking further action.
 
 ### Java learning notes: scenario transactions and conflicts
 
@@ -192,6 +198,8 @@ Read [ScenarioController](apps/api/src/main/java/dev/ripple/projects/ScenarioCon
 A POST to `/api/projects/{projectId}/scenarios/{scenarioId}/apply` flows through controller validation into `ScenarioService.apply`. Its `@Transactional` boundary locks the scenario row using `SELECT FOR UPDATE`, checks its expected version and OPEN status, then calls `ProjectService.save`. That service uses the existing JPA repositories and project lock to require the base revision still be the current head. PostgreSQL inserts the revision and records the scenario's applied revision in one transaction. A conflict rolls back both changes. Scenario SQL uses Spring's injected `JdbcTemplate` directly; there is no separate scenario repository or JPA entity. This keeps the small set of explicit locking queries visible and shares the existing transaction manager.
 
 In Node this resembles an explicit transaction callback with parameterized SQL and row locks. Spring's proxy starts/commits the transaction around the public service call; throwing the runtime `ApiException` causes rollback. Java records are real immutable DTO objects, while TypeScript types disappear at runtime. `@Valid`, `@NotBlank`, `@PositiveOrZero` and `@NotNull` reject invalid HTTP bodies before mutation. A record containing a JSON tree is not deeply immutable; persisted revisions and detached SDK snapshots provide that isolation here.
+
+**Five-minute branch exercise.** In [ScenarioTest](apps/api/src/test/java/dev/ripple/ScenarioTest.java), run `concurrentBranchRetriesReturnOneDraftAndRejectDifferentContent`. Compare the ID reused by the first two POSTs with the fresh UUID. Follow [ScenarioService.branch](apps/api/src/main/java/dev/ripple/projects/ScenarioService.java) to see how PostgreSQL handles concurrent requests inside Spring's transaction.
 
 **Ten-minute conflict exercise.** On a disposable local project, replace the IDs and port in these PowerShell commands:
 

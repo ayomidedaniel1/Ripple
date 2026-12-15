@@ -1,3 +1,4 @@
+import { copySelectedCell } from './clipboard'
 import { expect, test } from '@playwright/test'
 import type { WorkbookAdapter } from '../src/workbook/adapter'
 declare global { interface Window { rippleEditor?: WorkbookAdapter } }
@@ -61,9 +62,9 @@ test('SDK index resolves quoted ranges and copied mixed references while exposin
   await expect(page.locator('.dependency-list').getByRole('button', { name: 'Cost Inputs!A20:A21', exact: true })).toBeVisible()
   await expect(page.locator('.dependency-scope')).toContainText('Incomplete workbook analysis')
   await page.evaluate(() => window.rippleEditor!.navigate({ sheetId: 'results', address: 'B21' }))
-  await page.keyboard.press('Control+c')
+  await copySelectedCell(page, '2')
   await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('Control+v')
+  await page.keyboard.press('ControlOrMeta+v')
   await expect.poll(() => page.evaluate(() => window.rippleEditor!.read({ sheetId: 'results', address: 'B22' }).value)).toBe(3)
   const resolved = await page.evaluate(async () => {
     const editor = window.rippleEditor!

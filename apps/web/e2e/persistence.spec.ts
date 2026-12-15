@@ -9,7 +9,7 @@ test('a real revision reopens after reload with formulas and formatting', async 
   await page.getByLabel('Project name').fill(name)
   await page.locator('.univer-container canvas').last().click({ position: { x: 400, y: 120 } })
   await page.keyboard.press('F2')
-  await page.keyboard.press('Control+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('150')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('metric-Profit')).toHaveText('($8,000.00)')

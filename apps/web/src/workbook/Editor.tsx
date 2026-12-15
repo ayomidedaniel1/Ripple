@@ -146,7 +146,7 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
     {blocker.status === 'blocked' && <ConfirmDialog title="Leave unsaved work?" confirmLabel="Leave without saving" onConfirm={blocker.proceed} onCancel={blocker.reset}><p>Workbook, scenario or canvas changes may not be saved. Stay here to save them before leaving.</p></ConfirmDialog>}
     <div className="workbook-toolbar">
       <div><h1>{saving.project?.name ?? 'Acquisition & runway'}</h1><p>{status}</p></div>
-      {!scenario && <div className="workbook-actions">
+      {!scenario && <div className="workbook-actions" inert={scenarioBusy}>
         {!saving.nameLocked && <label className="project-name">Project name<input maxLength={120} value={saving.name} onChange={event => saving.setName(event.target.value)} /></label>}
         <span role="status" data-testid="save-status">{saving.busy ? 'Saving revision…' : saving.project?.headRevisionId ? 'Revision ' + saving.project.revisionNumber + ' saved' + (saving.dirty ? ' · Unsaved changes' : '') : 'Unsaved workbook'}</span>
         <button disabled={!ready || saving.busy || Boolean(saving.error) || !saving.name.trim()} onClick={saving.save}>Save revision</button>
@@ -156,7 +156,7 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
     {ready && <><nav className="workspace-views" aria-label="Workspace views">
       {(['sheet','inspect','canvas'] as const).map(view => <button key={view} aria-pressed={mode === view} onClick={()=>setMode(view)}>{view === 'sheet' ? 'Sheet' : view === 'inspect' ? 'Inspect' : 'Canvas'}</button>)}
     </nav><a className="canvas-jump" href="#impact-canvas" onClick={()=>setMode('canvas')}>Impact Canvas</a></>}
-    {ready && saved && onScenarioOpen && onScenarioClose && <Scenarios project={saved.project} editor={editor} active={scenario} onOpen={onScenarioOpen} onClose={()=>{bypass.current=true;onScenarioClose()}} onBusy={setScenarioBusy} onDirty={setScenarioDirty} blocked={canvasDirty} />}
+    {ready && saved && onScenarioOpen && onScenarioClose && <Scenarios project={saved.project} editor={editor} active={scenario} onOpen={onScenarioOpen} onClose={()=>{bypass.current=true;onScenarioClose()}} onBusy={setScenarioBusy} onDirty={setScenarioDirty} blocked={canvasDirty} savingRevision={saving.busy} />}
     {saving.error && <div role="alert" className="workbook-error"><p>{saving.error.message}</p><p>Your open workbook is retained. {saving.project?.headRevisionId ? 'Last saved revision ' + saving.project.revisionNumber + '.' : 'The first revision has not been confirmed.'}</p>
       {saving.conflict ? <><p>Review the latest saved workbook in a new tab, or save your edits as a new project.</p>
         <Link to="/projects/$projectId" params={{ projectId: saving.projectId }} target="_blank" rel="noopener">Review saved project</Link>
@@ -191,7 +191,7 @@ export function Editor({ saved, scenario, onScenarioOpen, onScenarioClose }: { s
       </aside>
       {editor && <Explorer key={attempt} adapter={editor} trace={trace} onNavigate={showCell} />}
     </div>
-    {ready && editor && baseline && <ImpactCanvas adapter={editor} baseline={baseline} projectId={saving.project?.id}
+    {ready && editor && baseline && <ImpactCanvas inert={scenarioBusy} adapter={editor} baseline={baseline} projectId={saving.project?.id}
       baselineLabel={scenario ? 'Baseline revision ' + scenario.base.revisionNumber : saved?.revision ? 'Baseline revision ' + saved.revision.revisionNumber : 'Opening demo baseline'}
       onNavigate={showCell} currentLabel={scenario ? 'Scenario: ' + scenario.draft.scenario.name : 'Current workbook'} onDirty={setCanvasDirty} />}
   </section>

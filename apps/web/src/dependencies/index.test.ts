@@ -93,3 +93,18 @@ test('canonical identifiers and addresses preserve workbook and sheet identity',
   expect(rangeAddress({ ...reference(0, 26), endRow: 1, endColumn: 27 })).toBe('AA1:AB2')
   expect(referenceId('book/one', cellRange(position))).not.toBe(referenceId('book', { ...reference(0, 0), sheetId: 'one/s' }))
 })
+
+test.each(["='[Other.xlsx]Cost Inputs'!A1", "=A1+'[Other.xlsx]O''Brien'!B3", "=A1+[Other.xlsx]Sheet!B3"])(
+  'marks external references incomplete even when a local range resolves: %s', expression => {
+    const local = expression.startsWith('=A1+')
+    const source = formula(0, 1, expression, local ? [reference(0, 0)] : [])
+    const view = new DependencyIndex(data([source])).neighborhood({ ...position, column: 1 }, 'inputs')
+    expect(view.incompleteFormulas).toBe(1)
+    expect(view.nodes.find(node => node.id === view.root)?.coverage.reasons.join(' ')).toMatch(/external/i)
+    if (local) expect(view.edges).toMatchObject([{ partial: true }])
+  },
+)
+
+test('bracketed text inside a string is not an external input', () => {
+  expect(formulaCoverage('=A1&"[Sales.xlsx]Sheet!A1"').complete).toBe(true)
+})

@@ -14,7 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ScenarioService {
-    public record Branch(@NotNull UUID baseRevisionId,@NotBlank @Size(max=120) String name) {}
+    public record Branch(
+            @NotNull UUID baseRevisionId,
+            @NotBlank @Size(max=120) String name,
+            @Schema(description="Reuse this client-generated scenario ID when retrying a branch.") UUID id) {}
     public record Edit(@NotNull @PositiveOrZero Long version,@NotBlank @Size(max=120) String name,@Valid @NotNull ApiContracts.Snapshot snapshot) {}
     public record Expected(@NotNull @PositiveOrZero Long version) {}
     @Schema(requiredProperties={"id","baseRevisionId","name","version","status","appliedRevisionId"})
@@ -60,11 +63,23 @@ public class ScenarioService {
     }
     @Transactional
     public Scenario branch(UUID project, Branch body) {
-        var base=projects.revision(project,body.baseRevisionId);
-        UUID id=UUID.randomUUID();
-        db.update("insert into scenarios(id,project_id,base_revision_id,name,snapshot,status) values (?,?,?,?,?::jsonb,'OPEN')",
-            id,project,base.id(),body.name.trim(),encode(base.snapshot()));
-        return get(project,id).scenario;
+        var base = projects.revision(project, body.baseRevisionId());
+        // Older clients omit the ID. New clients retain it until the branch opens.
+        UUID id = body.id() == null ? UUID.randomUUID() : body.id();
+        String name = body.name().trim();
+        db.update("""
+            insert into scenarios(id,project_id,base_revision_id,name,snapshot,status)
+            values (?,?,?,?,?::jsonb,'OPEN') on conflict (id) do nothing
+            """, id, project, base.id(), name, encode(base.snapshot()));
+        // A concurrent insert has committed by the time PostgreSQL returns from
+        // ON CONFLICT. Never reset a draft that has since changed or closed.
+        Scenario scenario = read(project, id, true).scenario();
+        if (!scenario.baseRevisionId().equals(base.id()) || !scenario.name().equals(name)
+                || scenario.version() != 0 || !scenario.status().equals("OPEN")) {
+            throw new ApiException(HttpStatus.CONFLICT, "SCENARIO_ID_REUSED",
+                    "This scenario ID is already in use. Review the saved scenarios before branching again.");
+        }
+        return scenario;
     }
     @Transactional
     public Scenario edit(UUID project, UUID id, Edit body) {

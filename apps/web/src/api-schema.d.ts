@@ -212,6 +212,11 @@ export interface components {
             /** Format: uuid */
             baseRevisionId: string;
             name: string;
+            /**
+             * Format: uuid
+             * @description Reuse this client-generated scenario ID when retrying a branch.
+             */
+            id?: string;
         };
         Scenario: {
             /** Format: uuid */

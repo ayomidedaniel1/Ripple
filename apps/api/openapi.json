@@ -893,6 +893,11 @@
             "maxLength": 120,
             "minLength": 0,
             "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "Reuse this client-generated scenario ID when retrying a branch.",
+            "format": "uuid"
           }
         }
       },

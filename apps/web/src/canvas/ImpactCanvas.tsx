@@ -11,8 +11,8 @@ import type { CanvasConfig, CanvasSave, Pin, PinResult } from './model'
 import { comparisonDomain } from './chart'
 
 const emptyPins: Array<Pin> = []
-export function ImpactCanvas({ adapter, baseline, projectId, baselineLabel, currentLabel, onDirty, onNavigate }: {
-  adapter: WorkbookAdapter; baseline: Frame; projectId?: string; baselineLabel: string; currentLabel: string
+export function ImpactCanvas({ inert = false, adapter, baseline, projectId, baselineLabel, currentLabel, onDirty, onNavigate }: {
+  inert?: boolean; adapter: WorkbookAdapter; baseline: Frame; projectId?: string; baselineLabel: string; currentLabel: string
   onNavigate?: (reference: { sheetId: string; address: string }) => void
   onDirty: (dirty: boolean) => void
 }) {
@@ -93,7 +93,7 @@ export function ImpactCanvas({ adapter, baseline, projectId, baselineLabel, curr
     try { setReview(await request<CanvasConfig>('/projects/' + projectId + '/canvas')) }
     catch (error) { setMessage(String(error)) }
   }
-  return <section id="impact-canvas" className="impact-canvas" aria-label="Impact Canvas">
+  return <section inert={inert} id="impact-canvas" className="impact-canvas" aria-label="Impact Canvas">
     <div className="canvas-heading">
       <div><h2>Impact Canvas</h2><p>{baselineLabel} compared with {currentLabel}. Sources follow sheet IDs and cell addresses.</p></div>
       <div className="canvas-actions">

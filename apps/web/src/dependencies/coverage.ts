@@ -15,6 +15,10 @@ export function formulaCoverage(formula: string): Coverage {
     const string = /^"(?:[^"]|"")*"/.exec(text)
     const call = /^([A-Za-z_][\w.]*)\s*\(/.exec(text)
     const ref = reference.exec(text)
+    // Only inspect reference tokens. Brackets in a string literal are ordinary text.
+    if (text.startsWith('[') || ref?.[0].includes('[')) {
+      reasons.add('External workbook references are not fully analyzed.')
+    }
     const number = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(text)
     const boolean = /^(TRUE|FALSE)(?![\w.])/i.exec(text)
     if (call) {

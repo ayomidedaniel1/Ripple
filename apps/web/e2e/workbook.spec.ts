@@ -1,3 +1,5 @@
+import { redoShortcut } from './environment'
+import { copySelectedCell } from './clipboard'
 import { expect, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import type { WorkbookAdapter } from '../src/workbook/adapter'
@@ -18,14 +20,14 @@ test('native input editing recalculates cross-sheet metrics, history and snapsho
   await page.evaluate(() => window.rippleEditor!.select({ sheetId: 'inputs', address: 'B4' }))
   await page.locator('.univer-container canvas').last().click({ position: { x: 400, y: 120 } })
   await page.keyboard.press('F2')
-  await page.keyboard.press('Control+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('150')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('metric-Profit')).toHaveText('($8,000.00)')
   await expect(page.getByTestId('metric-Runway')).toHaveText('30.0 months')
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await expect(page.getByTestId('metric-Profit')).toHaveText('($5,000.00)')
-  await page.keyboard.press('Control+y')
+  await page.keyboard.press(redoShortcut(process.platform))
   await expect(page.getByTestId('metric-Profit')).toHaveText('($8,000.00)')
   await page.evaluate(snapshot => window.rippleEditor!.loadWorkbook(snapshot), baseline)
   await expect(page.getByTestId('metric-CAC')).toHaveText('$120.00')
@@ -115,9 +117,9 @@ test('public dependency and result-applied APIs work for a bounded reference fix
     window.rippleEditor!.select({ sheetId: 'summary', address: 'B2' })
   })
   await page.locator('.univer-container canvas').last().click({ position: { x: 400, y: 64 } })
-  await page.keyboard.press('Control+c')
+  await copySelectedCell(page, '4')
   await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('Control+v')
+  await page.keyboard.press('ControlOrMeta+v')
   await expect.poll(() => page.evaluate(() => window.rippleEditor!.read({ sheetId: 'summary', address: 'B3' }).value)).toBe(3)
   const copied = await page.evaluate(() => window.rippleEditor!.read({ sheetId: 'summary', address: 'B3' }).formula)
   expect(copied).toBe("='Renamed Inputs'!$A2")
@@ -131,12 +133,12 @@ test('native cancel and clipboard paste preserve calculation and reference seman
   await expect(page.getByTestId('metric-Profit')).toHaveText('($5,000.00)')
   await page.locator('.univer-container canvas').last().click({ position: { x: 400, y: 120 } })
   await page.keyboard.press('F2')
-  await page.keyboard.press('Control+a')
+  await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.type('999')
   await page.keyboard.press('Escape')
   expect(await page.evaluate(() => window.rippleEditor!.read({ sheetId: 'inputs', address: 'B4' }).value)).toBe(120)
   await page.evaluate(() => navigator.clipboard.writeText('140\n110'))
-  await page.keyboard.press('Control+v')
+  await page.keyboard.press('ControlOrMeta+v')
   // Native paste of plain text replaces the target's number format.
   await expect(page.getByTestId('metric-CAC')).toHaveText('140')
   await expect(page.getByTestId('metric-Customers')).toHaveText('110')
